@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Checkin, type Completion, type Habit, type Review, type Task } from './db'
+import {
+  db, type Checkin, type Completion, type FocusSession, type Habit, type Ping, type PlanBlock, type PlaySession, type PrepItem, type Review,
+  type Slip, type Task,
+} from './db'
 import { today } from './habits'
 import { useSettings } from './settings'
 
@@ -67,6 +70,36 @@ export function useCheckins() {
   return useLiveQuery(async () => {
     const rows = await db.checkins.filter(c => !c.deletedAt).toArray()
     return new Map<string, Checkin>(rows.map(c => [c.id, c]))
+  })
+}
+
+/** Bloques de estudio no eliminados, del más antiguo al más reciente. undefined mientras carga. */
+export function useFocusSessions() {
+  return useLiveQuery(async (): Promise<FocusSession[]> => {
+    const rows = await db.focus.filter(f => !f.deletedAt).toArray()
+    return rows.sort((a, b) => a.startedAt - b.startedAt)
+  })
+}
+
+/** Lista de preparación, en orden de creación. undefined mientras carga. */
+export function usePrep() {
+  return useLiveQuery(async (): Promise<PrepItem[]> => {
+    const rows = await db.prep.filter(p => !p.deletedAt).toArray()
+    return rows.sort((a, b) => a.createdAt - b.createdAt)
+  })
+}
+
+/** Todo lo del modo anti-distracción en una sola consulta. undefined mientras carga. */
+export function useAntiData() {
+  return useLiveQuery(async () => {
+    const alive = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter(r => !r.deletedAt)
+    const [plan, play, pings, slips] = await Promise.all([db.plan.toArray(), db.play.toArray(), db.pings.toArray(), db.slips.toArray()])
+    return {
+      plan: alive(plan).sort((a, b) => a.time.localeCompare(b.time) || a.createdAt - b.createdAt) as PlanBlock[],
+      play: alive(play).sort((a, b) => a.startedAt - b.startedAt) as PlaySession[],
+      pings: alive(pings).sort((a, b) => a.at - b.at) as Ping[],
+      slips: alive(slips).sort((a, b) => a.at - b.at) as Slip[],
+    }
   })
 }
 

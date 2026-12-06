@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
+import { ANTI_OWNER } from './alerts'
 import { useHabitData, useToday } from './hooks'
 import { planReminders } from './reminderPlan'
 import { useSettings } from './settings'
@@ -27,7 +28,8 @@ export async function enableReminders() {
 async function apply(plan: ReturnType<typeof planReminders>) {
   if (!(await remindersGranted())) return
   await LocalNotifications.createChannel({ id: CHANNEL, name: 'Hábitos y sueño', importance: 4 })
-  const { notifications } = await LocalNotifications.getPending()
+  // Los avisos del modo Foco no son de este plan: se dejan tal cual.
+  const notifications = (await LocalNotifications.getPending()).notifications.filter(n => n.extra?.owner !== ANTI_OWNER)
   if (notifications.length) await LocalNotifications.cancel({ notifications: notifications.map(n => ({ id: n.id })) })
   if (plan.length === 0) return
   await LocalNotifications.schedule({

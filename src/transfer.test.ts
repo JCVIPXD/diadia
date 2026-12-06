@@ -12,7 +12,7 @@ const habit = (id: string, name: string, updatedAt: number) => ({
 })
 
 beforeEach(async () => {
-  await Promise.all([db.habits.clear(), db.completions.clear(), db.tasks.clear(), db.checkins.clear(), db.reviews.clear()])
+  await Promise.all([db.habits.clear(), db.completions.clear(), db.tasks.clear(), db.checkins.clear(), db.reviews.clear(), db.focus.clear(), db.prep.clear(), db.plan.clear(), db.play.clear(), db.pings.clear(), db.slips.clear()])
 })
 
 describe('importBackup', () => {
@@ -47,6 +47,18 @@ describe('importBackup', () => {
     )
     expect(n).toBe(2)
     expect((await db.checkins.get('2026-09-20'))?.mood).toBe(4)
+  })
+
+  it('importa bloques de foco y la lista de preparación', async () => {
+    const n = await importBackup(
+      file(backup({
+        focus: [{ id: 'f', date: '2026-12-05', intention: 'leer', plannedMin: 25, startedAt: 1, minutes: 25, distractions: 0, leaves: 0, updatedAt: 5 }],
+        prep: [{ id: 'p', title: 'Ensayo', createdAt: 1, updatedAt: 5 }],
+      })),
+    )
+    expect(n).toBe(2)
+    expect((await db.focus.get('f'))?.minutes).toBe(25)
+    expect((await db.prep.get('p'))?.title).toBe('Ensayo')
   })
 
   it('rechaza archivos que no son una copia de diadia', async () => {

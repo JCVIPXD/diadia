@@ -25,7 +25,7 @@ export function stableId(key: string) {
  * Momento real de una hora "HH:mm" dentro del día lógico `date`.
  * Con corte a las 4am, una hora como 01:00 pertenece al día calendario siguiente.
  */
-function atTime(date: string, hhmm: string, rolloverHour: number, minusMin = 0) {
+export function atTime(date: string, hhmm: string, rolloverHour: number, minusMin = 0) {
   const [h, m] = hhmm.split(':').map(Number)
   const nextDay = h * 60 + m < rolloverHour * 60
   const d = parseDate(nextDay ? addDays(date, 1) : date)

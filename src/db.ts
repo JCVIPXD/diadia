@@ -79,12 +79,99 @@ export interface Review {
   deletedAt?: number
 }
 
+// Bloque de estudio (modo Foco). Sin `endedAt` = está en curso (como mucho uno a la vez).
+export type FocusResult = 'done' | 'half' | 'no'
+
+export interface FocusSession {
+  id: string
+  date: string // día lógico en que empezó, YYYY-MM-DD
+  intention: string // qué se va a hacer, en concreto
+  prepId?: string // tema de la lista de preparación, si salió de ahí
+  plannedMin: number
+  startedAt: number
+  endedAt?: number
+  minutes?: number // minutos realmente estudiados (al cerrar)
+  result?: FocusResult
+  distractions: number // veces que tocó "Me distraje"
+  notes?: string[] // qué lo distrajo (texto anotado en "Me distraje")
+  leaves: number // veces que salió de la app durante el bloque
+  updatedAt: number
+  deletedAt?: number
+}
+
+// Bloque del plan del día, con hora. Hecho = tiene focusId (se empezó); saltado = skippedAt.
+export interface PlanBlock {
+  id: string
+  date: string // día lógico
+  time: string // HH:mm
+  intention: string
+  minutes: number
+  nudge?: string // mensaje para el aviso insistente si no empieza a tiempo
+  focusId?: string
+  skippedAt?: number
+  skipReason?: string
+  createdAt: number
+  updatedAt: number
+  deletedAt?: number
+}
+
+// Sesión de juego con temporizador. Sin `endedAt` = jugando ahora.
+export interface PlaySession {
+  id: string
+  date: string
+  startedAt: number
+  plannedMin: number
+  endedAt?: number
+  minutes?: number // minutos reales (incluye el tiempo de más)
+  updatedAt: number
+  deletedAt?: number
+}
+
+// Respuesta a "¿Qué estás haciendo ahora?".
+export type PingAnswer = 'study' | 'rest' | 'play' | 'other'
+
+export interface Ping {
+  id: string
+  date: string
+  at: number
+  answer: PingAnswer
+  updatedAt: number
+  deletedAt?: number
+}
+
+// Tiempo perdido que se reconoció con "Perdí el tiempo".
+export interface Slip {
+  id: string
+  date: string
+  at: number
+  minutes: number
+  what: string // 'juegos' | 'redes' | 'videos' | texto libre
+  updatedAt: number
+  deletedAt?: number
+}
+
+// Tema de la lista de preparación (p. ej. de la sustentación).
+export interface PrepItem {
+  id: string
+  title: string
+  createdAt: number
+  doneAt?: number
+  updatedAt: number
+  deletedAt?: number
+}
+
 export const db = new Dexie('diadia') as Dexie & {
   habits: EntityTable<Habit, 'id'>
   completions: EntityTable<Completion, 'id'>
   tasks: EntityTable<Task, 'id'>
   checkins: EntityTable<Checkin, 'id'>
   reviews: EntityTable<Review, 'id'>
+  focus: EntityTable<FocusSession, 'id'>
+  prep: EntityTable<PrepItem, 'id'>
+  plan: EntityTable<PlanBlock, 'id'>
+  play: EntityTable<PlaySession, 'id'>
+  pings: EntityTable<Ping, 'id'>
+  slips: EntityTable<Slip, 'id'>
 }
 
 db.version(1).stores({
@@ -97,6 +184,16 @@ db.version(2).stores({
 db.version(3).stores({
   checkins: 'id, updatedAt',
   reviews: 'id, updatedAt',
+})
+db.version(4).stores({
+  focus: 'id, date, updatedAt',
+  prep: 'id, updatedAt',
+})
+db.version(5).stores({
+  plan: 'id, date, updatedAt',
+  play: 'id, date, updatedAt',
+  pings: 'id, date, updatedAt',
+  slips: 'id, date, updatedAt',
 })
 
 export const SOFT_HABIT_LIMIT = 5
@@ -155,6 +252,112 @@ export async function saveCheckin(date: string, patch: CheckinPatch) {
   const prev = await db.checkins.get(date)
   await db.checkins.put({ ...prev, ...patch, id: date, updatedAt: Date.now(), deletedAt: undefined })
 }
+
+// ---------- modo Foco ----------
+
+/** Empieza un bloque. Si quedó otro abierto (p. ej. se cerró la app), lo cierra antes. */
+export async function startFocus(input: { date: string; intention: string; plannedMin: number; prepId?: string }) {
+  const now = Date.now()
+  const open = await db.focus.filter(f => !f.endedAt && !f.deletedAt).toArray()
+  for (const f of open) {
+    const minutes = Math.min(f.plannedMin, Math.round((now - f.startedAt) / 60_000))
+    await db.focus.update(f.id, { endedAt: now, minutes, updatedAt: now })
+  }
+  const id = crypto.randomUUID()
+  await db.focus.add({ ...input, id, startedAt: now, distractions: 0, leaves: 0, updatedAt: now })
+  return id
+}
+
+export async function bumpFocus(id: string, field: 'distractions' | 'leaves') {
+  const f = await db.focus.get(id)
+  if (!f) return
+  const patch = field === 'leaves' ? { leaves: f.leaves + 1 } : { distractions: f.distractions + 1 }
+  await db.focus.update(id, { ...patch, updatedAt: Date.now() })
+}
+
+export async function addFocusNote(id: string, note: string) {
+  const f = await db.focus.get(id)
+  if (f) await db.focus.update(id, { notes: [...(f.notes ?? []), note], updatedAt: Date.now() })
+}
+
+// ---------- plan del día ----------
+
+export type PlanInput = Pick<PlanBlock, 'time' | 'intention' | 'minutes' | 'nudge'>
+
+/** Sustituye los bloques pendientes (no empezados ni saltados) de ese día por los nuevos. */
+export async function replacePendingPlan(date: string, blocks: PlanInput[]) {
+  const now = Date.now()
+  await db.transaction('rw', db.plan, async () => {
+    const pending = await db.plan.where('date').equals(date).filter(b => !b.deletedAt && !b.focusId && !b.skippedAt).toArray()
+    for (const b of pending) await db.plan.update(b.id, { deletedAt: now, updatedAt: now })
+    await db.plan.bulkAdd(blocks.map((b, i) => ({ ...b, id: crypto.randomUUID(), date, createdAt: now + i, updatedAt: now })))
+  })
+}
+
+export function addPlanBlock(date: string, b: PlanInput) {
+  const now = Date.now()
+  return db.plan.add({ ...b, id: crypto.randomUUID(), date, createdAt: now, updatedAt: now })
+}
+
+export const linkPlanFocus = (id: string, focusId: string) => db.plan.update(id, { focusId, updatedAt: Date.now() })
+
+export const skipPlanBlock = (id: string, skipReason: string) =>
+  db.plan.update(id, { skippedAt: Date.now(), skipReason, updatedAt: Date.now() })
+
+export const dropPlanBlock = (id: string) => db.plan.update(id, { deletedAt: Date.now(), updatedAt: Date.now() })
+
+// ---------- juego, pings, recaídas ----------
+
+export async function startPlay(date: string, plannedMin: number) {
+  const now = Date.now()
+  const id = crypto.randomUUID()
+  await db.play.add({ id, date, startedAt: now, plannedMin, updatedAt: now })
+  return id
+}
+
+export const stopPlay = (id: string, minutes: number) =>
+  db.play.update(id, { endedAt: Date.now(), minutes, updatedAt: Date.now() })
+
+export function addPing(date: string, answer: PingAnswer) {
+  const now = Date.now()
+  return db.pings.add({ id: crypto.randomUUID(), date, at: now, answer, updatedAt: now })
+}
+
+export function addSlip(date: string, minutes: number, what: string) {
+  const now = Date.now()
+  return db.slips.add({ id: crypto.randomUUID(), date, at: now, minutes, what, updatedAt: now })
+}
+
+export const finishFocus = (id: string, minutes: number, result: FocusResult) =>
+  db.focus.update(id, { endedAt: Date.now(), minutes, result, updatedAt: Date.now() })
+
+/** Alarga el bloque en curso (para "¿sigues?" tras el arranque de 2 minutos). */
+export const extendFocus = (id: string, plannedMin: number) => db.focus.update(id, { plannedMin, updatedAt: Date.now() })
+
+/** Descarta un bloque; si venía del plan del día, ese bloque vuelve a quedar pendiente. */
+export async function cancelFocus(id: string) {
+  const now = Date.now()
+  await db.transaction('rw', db.focus, db.plan, async () => {
+    await db.focus.update(id, { deletedAt: now, updatedAt: now })
+    const linked = await db.plan.filter(b => b.focusId === id).toArray()
+    for (const b of linked) await db.plan.update(b.id, { focusId: undefined, updatedAt: now })
+  })
+}
+
+export function addPrep(title: string) {
+  const now = Date.now()
+  return db.prep.add({ id: crypto.randomUUID(), title, createdAt: now, updatedAt: now })
+}
+
+export async function addPrepMany(titles: string[]) {
+  const now = Date.now()
+  await db.prep.bulkAdd(titles.map((title, i) => ({ id: crypto.randomUUID(), title, createdAt: now + i, updatedAt: now })))
+}
+
+export const togglePrep = (id: string, done: boolean) =>
+  db.prep.update(id, { doneAt: done ? Date.now() : undefined, updatedAt: Date.now() })
+
+export const dropPrep = (id: string) => db.prep.update(id, { deletedAt: Date.now(), updatedAt: Date.now() })
 
 export async function saveReview(weekStart: string, patch: Partial<Pick<Review, 'helped' | 'hindered'>>) {
   const prev = await db.reviews.get(weekStart)

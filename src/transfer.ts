@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import type { EntityTable, IDType } from 'dexie'
-import { db, type Checkin, type Completion, type Habit, type Review, type Task } from './db'
+import { db, type Checkin, type Completion, type FocusSession, type Habit, type Ping, type PlanBlock, type PlaySession, type PrepItem, type Review, type Slip, type Task } from './db'
 import { toDateStr } from './habits'
 
 const FORMAT = 'diadia-backup'
@@ -18,6 +18,12 @@ interface Backup {
   // Opcionales: las copias hechas antes de existir estas tablas no las traen.
   checkins?: Checkin[]
   reviews?: Review[]
+  focus?: FocusSession[]
+  prep?: PrepItem[]
+  plan?: PlanBlock[]
+  play?: PlaySession[]
+  pings?: Ping[]
+  slips?: Slip[]
 }
 
 type Row = { id: string; updatedAt: number }
@@ -40,14 +46,20 @@ function markBackupDone() {
 
 /** Todos los datos (incluidos los borrados, para que también se propaguen al importar). */
 async function buildBackupFile() {
-  const [habits, completions, tasks, checkins, reviews] = await Promise.all([
+  const [habits, completions, tasks, checkins, reviews, focus, prep, plan, play, pings, slips] = await Promise.all([
     db.habits.toArray(),
     db.completions.toArray(),
     db.tasks.toArray(),
     db.checkins.toArray(),
     db.reviews.toArray(),
+    db.focus.toArray(),
+    db.prep.toArray(),
+    db.plan.toArray(),
+    db.play.toArray(),
+    db.pings.toArray(),
+    db.slips.toArray(),
   ])
-  const data: Backup = { format: FORMAT, version: 1, exportedAt: Date.now(), habits, completions, tasks, checkins, reviews }
+  const data: Backup = { format: FORMAT, version: 1, exportedAt: Date.now(), habits, completions, tasks, checkins, reviews, focus, prep, plan, play, pings, slips }
   return new File([JSON.stringify(data)], `diadia-${toDateStr(new Date())}.json`, { type: 'application/json' })
 }
 
@@ -114,13 +126,19 @@ export async function importBackup(file: File): Promise<number> {
   }
   if (data.format !== FORMAT || data.version !== 1) throw new Error('Este archivo no es una copia de diadia')
 
-  return db.transaction('rw', [db.habits, db.completions, db.tasks, db.checkins, db.reviews], async () => {
+  return db.transaction('rw', [db.habits, db.completions, db.tasks, db.checkins, db.reviews, db.focus, db.prep, db.plan, db.play, db.pings, db.slips], async () => {
     const counts = await Promise.all([
       mergeTable(db.habits, data.habits),
       mergeTable(db.completions, data.completions),
       mergeTable(db.tasks, data.tasks),
       mergeTable(db.checkins, data.checkins ?? []),
       mergeTable(db.reviews, data.reviews ?? []),
+      mergeTable(db.focus, data.focus ?? []),
+      mergeTable(db.prep, data.prep ?? []),
+      mergeTable(db.plan, data.plan ?? []),
+      mergeTable(db.play, data.play ?? []),
+      mergeTable(db.pings, data.pings ?? []),
+      mergeTable(db.slips, data.slips ?? []),
     ])
     return counts.reduce((a, b) => a + b, 0)
   })
