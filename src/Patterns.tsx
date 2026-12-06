@@ -58,9 +58,7 @@ export default function Patterns({ d }: { d: FocusData }) {
   }
 
   return (
-    <details className="focus-settings">
-      <summary>Mis horas de peligro</summary>
-      <div className="card stack-s">
+    <div className="card stack-s">
         {danger.length > 0 ? (
           <p>
             Donde más te distraes (últimos {DAYS} días):{' '}
@@ -89,7 +87,6 @@ export default function Patterns({ d }: { d: FocusData }) {
             <ul>{saved.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
           </div>
         )}
-      </div>
-    </details>
+    </div>
   )
 }

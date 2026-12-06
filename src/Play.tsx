@@ -11,7 +11,6 @@ const OPTIONS = [10, 15, 30, 45]
 /** Saldo de juego ganado hoy y botón para jugar con temporizador. */
 export function PlayCard({ d }: { d: FocusData }) {
   const [choosing, setChoosing] = useState(false)
-  const pct = Math.round(d.settings.playRatio * 100)
   const perBlock = Math.round(d.settings.blockMin * d.settings.playRatio)
 
   async function play(min: number) {
@@ -23,16 +22,19 @@ export function PlayCard({ d }: { d: FocusData }) {
 
   return (
     <section className="card play-card">
-      <div className="ph-head">
-        <strong>🎮 Juego ganado hoy</strong>
-        <span className={`play-bank${d.bank < 0 ? ' neg' : ''}`}>{d.bank} min</span>
-      </div>
-      <p className="sub">
-        Cada bloque cumplido te da {pct}% de lo que estudiaste (un bloque de {d.settings.blockMin} min = {perBlock} min de juego).
-        {d.bank < 0 && ' Estás en negativo: hoy ya jugaste más de lo ganado.'}
-      </p>
       {!choosing ? (
-        <button className="btn ghost block outline" onClick={() => setChoosing(true)}>Voy a jugar (con temporizador)</button>
+        <button className="play-open" onClick={() => setChoosing(true)}>
+          <span className="play-icon" aria-hidden="true">🎮</span>
+          <span className="body">
+            <span className="title">Voy a jugar</span>
+            <span className="sub">
+              {d.bank < 0
+                ? `Vas ${-d.bank} min en negativo: hoy ya jugaste más de lo ganado.`
+                : `Con temporizador. Tienes ${d.bank} min ganados (cada bloque de ${d.settings.blockMin} min da ${perBlock}).`}
+            </span>
+          </span>
+          <span className="chev" aria-hidden="true">›</span>
+        </button>
       ) : (
         <div className="stack-s rise">
           <div className="seg">
@@ -40,6 +42,7 @@ export function PlayCard({ d }: { d: FocusData }) {
               <button key={m} className={m > d.bank ? 'over' : ''} onClick={() => play(m)}>{m} min</button>
             ))}
           </div>
+          <p className="sub">¿Cuánto? Al terminar suena una alarma.</p>
           {d.bank < OPTIONS[0] && <p className="sub risk">No tienes saldo suficiente: lo que juegues ahora queda en negativo.</p>}
           <button className="link muted" onClick={() => setChoosing(false)}>Mejor no</button>
         </div>

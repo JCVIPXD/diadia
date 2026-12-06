@@ -273,10 +273,8 @@ function PrepList({ items, onStudy }: { items: PrepItem[]; onStudy: (p: PrepItem
 
   return (
     <section className="tasks">
-      <h2>
-        Lista de preparación
-        {items.length > 0 && <span className="count"> · {done}/{items.length}</span>}
-      </h2>
+      <p className="sub">Divide la sustentación en temas; cada bloque de estudio ataca uno. Toca "Estudiar" y se carga en el bloque.</p>
+      {items.length > 0 && <p className="prep-count">{done} de {items.length} temas listos</p>}
       {items.length > 0 && (
         <div className="meter prep-meter" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
           <i style={{ width: `${(done / items.length) * 100}%` }} />
@@ -284,9 +282,6 @@ function PrepList({ items, onStudy }: { items: PrepItem[]; onStudy: (p: PrepItem
       )}
       {items.length === 0 && (
         <div className="carry">
-          <p className="sub" style={{ marginTop: 12 }}>
-            Divide la sustentación en temas. Cada bloque de estudio ataca uno.
-          </p>
           <button className="btn" onClick={() => addPrepMany(THESIS_PREP)}>Usar la lista sugerida</button>
         </div>
       )}
@@ -320,6 +315,9 @@ function PrepList({ items, onStudy }: { items: PrepItem[]; onStudy: (p: PrepItem
 
 // ---------------------------------------------------------------- pantalla
 
+type View = 'home' | 'settings' | 'prep' | 'patterns'
+const VIEW_TITLE: Record<Exclude<View, 'home'>, string> = { settings: 'Ajustes', prep: 'Temario', patterns: 'Tus horas de riesgo' }
+
 const RESULT_LABEL: Record<FocusResult, string> = { done: 'cumplido', half: 'a medias', no: 'no cumplido' }
 
 export default function Focus() {
@@ -329,6 +327,11 @@ export default function Focus() {
   const [intention, setIntention] = useState('')
   const [prepId, setPrepId] = useState<string>()
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [view, setView] = useState<View>('home')
+  // Cada subpantalla empieza arriba, no donde estaba el scroll de la principal.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [view])
   const firedFor = useRef<string | null>(null)
 
   const active = d?.activeFocus
@@ -405,6 +408,33 @@ export default function Focus() {
   // ---- jugando con temporizador: también pantalla completa
   if (playing) return <div className="focus"><PlayRunning d={d} p={playing} now={now} /></div>
 
+  // ---- subpantallas: temario, horas de riesgo y ajustes, fuera de la vista principal
+  if (view !== 'home') {
+    return (
+      <div className="focus">
+        <header className="subhead">
+          <button className="back" onClick={() => setView('home')} aria-label="Volver a Foco">‹</button>
+          <h1>{VIEW_TITLE[view]}</h1>
+        </header>
+        {view === 'settings' && <FocusSettings />}
+        {view === 'prep' && (
+          <PrepList
+            items={d.prep}
+            onStudy={p => {
+              setIntention(p.title)
+              setPrepId(p.id)
+              setView('home')
+              setTimeout(() => inputRef.current?.focus(), 300)
+            }}
+          />
+        )}
+        {view === 'patterns' && <Patterns d={d} />}
+      </div>
+    )
+  }
+
+  const prepDone = d.prep.filter(p => p.doneAt).length
+
   return (
     <div className="focus">
       <header className="head">
@@ -412,11 +442,22 @@ export default function Focus() {
           <h1>Foco</h1>
           <p className="date">{dateFormat.format(parseDate(day))}</p>
         </div>
-        <div className={`countdown${left !== null && left <= 3 ? ' urgent' : ''}`}>
+        <button className="icon-btn" aria-label="Ajustes" onClick={() => setView('settings')}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+        </button>
+      </header>
+
+      {/* Resumen de un vistazo: cuánto falta, cuánto llevas hoy, cuánto juego te queda. */}
+      <div className="stats">
+        <div className={`stat${left !== null && left <= 3 ? ' urgent' : ''}`}>
           {left === null ? (
-            <label className="hint">
-              Fecha de tu {settings.goalTitle.toLowerCase()}
-              <input type="date" min={day} onChange={e => e.target.value && updateSettings({ goalDate: e.target.value })} />
+            <label className="stat-set">
+              <strong>+</strong>
+              <small>Fijar fecha de {settings.goalTitle.toLowerCase()}</small>
+              <input type="date" min={day} aria-label={`Fecha de tu ${settings.goalTitle.toLowerCase()}`} onChange={e => e.target.value && updateSettings({ goalDate: e.target.value })} />
             </label>
           ) : (
             <>
@@ -425,7 +466,18 @@ export default function Focus() {
             </>
           )}
         </div>
-      </header>
+        <div className="stat">
+          <strong>{formatMinutes(todayMin)}</strong>
+          <small>estudiado hoy, de {formatMinutes(goal)}</small>
+          <div className="meter" role="progressbar" aria-label="Meta de hoy" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={todayMin}>
+            <i style={{ width: `${Math.min(100, (todayMin / goal) * 100)}%` }} />
+          </div>
+        </div>
+        <div className={`stat${d.bank < 0 ? ' neg' : ''}`}>
+          <strong>{d.bank} min</strong>
+          <small>de juego ganado</small>
+        </div>
+      </div>
 
       {breakUntil > 0 ? (
         <Break until={breakUntil} now={now} onEnd={() => setBreakUntil(0)} />
@@ -435,53 +487,56 @@ export default function Focus() {
 
       <PlanCard d={d} now={now} />
 
-      <section className="card today-study">
-        <div className="ph-head">
-          <strong>Hoy: {formatMinutes(todayMin)}</strong>
-          <span className="sub">meta {formatMinutes(goal)}</span>
+      {todays.length > 0 && (
+        <section className="tasks">
+          <h2>Hecho hoy{streak > 1 && <span className="count"> · racha de {streak} días</span>}</h2>
+          <div className="card today-study">
+            <p className="sub">
+              {todayMin >= goal
+                ? 'Meta del día cumplida. Lo que sumes ahora es extra; descansar también es parte del plan.'
+                : `Te faltan ${formatMinutes(goal - todayMin)}: unos ${Math.ceil((goal - todayMin) / settings.blockMin)} bloques de ${settings.blockMin} min.`}
+            </p>
+            <ul className="blocks">
+              {todays.map((s, i) => (
+                <li key={s.id} style={{ '--i': i } as CSSProperties}>
+                  <span className={`dot ${s.result ?? ''}`} aria-hidden="true" />
+                  <span className="b-title">{s.intention}</span>
+                  <span className="sub">
+                    {s.minutes} min{s.result ? ` · ${RESULT_LABEL[s.result]}` : ''}
+                    {s.leaves > 0 ? ` · salidas ${s.leaves}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
+      <section className="tasks">
+        <h2>Descanso y tropiezos</h2>
+        <div className="stack-s">
+          <PlayCard d={d} />
+          <Rescue d={d} />
         </div>
-        <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={todayMin}>
-          <i style={{ width: `${Math.min(100, (todayMin / goal) * 100)}%` }} />
-        </div>
-        <p className="sub">
-          {todayMin >= goal
-            ? 'Meta del día cumplida. Lo que sumes ahora es extra; descansar también es parte del plan.'
-            : todays.length === 0
-              ? 'Aún no empiezas. Un bloque, solo uno: luego decides.'
-              : `Te faltan ${formatMinutes(goal - todayMin)}: unos ${Math.ceil((goal - todayMin) / settings.blockMin)} bloques de ${settings.blockMin} min.`}
-          {streak > 1 && ` · Racha: ${streak} días estudiando`}
-        </p>
-        {todays.length > 0 && (
-          <ul className="blocks">
-            {todays.map((s, i) => (
-              <li key={s.id} style={{ '--i': i } as CSSProperties}>
-                <span className={`dot ${s.result ?? ''}`} aria-hidden="true" />
-                <span className="b-title">{s.intention}</span>
-                <span className="sub">
-                  {s.minutes} min{s.result ? ` · ${RESULT_LABEL[s.result]}` : ''}
-                  {s.leaves > 0 ? ` · salidas ${s.leaves}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
-      <PlayCard d={d} />
-      <Rescue d={d} />
-
-      <PrepList
-        items={d.prep}
-        onStudy={p => {
-          setIntention(`${p.title}`)
-          setPrepId(p.id)
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-          setTimeout(() => inputRef.current?.focus(), 300)
-        }}
-      />
-
-      <Patterns d={d} />
-      <FocusSettings />
+      <section className="tasks">
+        <h2>Más</h2>
+        <nav className="menu" aria-label="Más herramientas">
+          <button onClick={() => setView('prep')}>
+            <span>Temario de la {settings.goalTitle.toLowerCase()}</span>
+            <small>{d.prep.length ? `${prepDone}/${d.prep.length}` : 'vacío'}</small>
+          </button>
+          <button onClick={() => setView('patterns')}>
+            <span>Tus horas de riesgo</span>
+            <small>análisis</small>
+          </button>
+          <button onClick={() => setView('settings')}>
+            <span>Ajustes</span>
+            <small>meta, avisos, IA</small>
+          </button>
+        </nav>
+      </section>
     </div>
   )
 }

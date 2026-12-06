@@ -104,7 +104,13 @@ function BlockRow({ d, b, now, isNext }: { d: FocusData; b: PlanBlock; now: numb
 }
 
 function ManualAdd({ d }: { d: FocusData }) {
-  const [time, setTime] = useState('')
+  // Arranca en el próximo cuarto de hora: un campo de hora vacío se ve como un marco roto en Android.
+  const [time, setTime] = useState(() => {
+    const t = new Date(Date.now() + 15 * 60_000)
+    const m = Math.ceil(t.getMinutes() / 15) * 15
+    t.setMinutes(m, 0, 0)
+    return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
+  })
   const [intention, setIntention] = useState('')
   const [minutes, setMinutes] = useState(d.settings.blockMin)
 
@@ -231,7 +237,7 @@ export function PlanCard({ d, now }: { d: FocusData; now: number }) {
               {error && <p className="sub risk">{error}</p>}
             </form>
           ) : (
-            <p className="sub">Con tu clave de Gemini (Ajustes del foco → IA) el plan se arma solo a partir de lo que escribas. Mientras, añade bloques a mano:</p>
+            <p className="sub">Añade bloques a mano, o pon tu clave de Gemini en Ajustes (⚙) para que la IA arme el plan.</p>
           )}
           <details className="manual-wrap" open={!ai}>
             <summary>Añadir bloque a mano</summary>

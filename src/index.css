@@ -20,8 +20,8 @@
     --text: #e8ece9;
     --muted: #8d9994;
     --border: #26302c;
-    --accent: #4cc39a;
-    --accent-soft: #1c3a30;
+    --accent: #6cbf9f;
+    --accent-soft: #1d2f28;
     --on-accent: #0c1f18;
     --warn: #e0a24f;
     --danger: #e5786c;
@@ -35,8 +35,8 @@
     --text: #e8ece9;
     --muted: #8d9994;
     --border: #26302c;
-    --accent: #4cc39a;
-    --accent-soft: #1c3a30;
+    --accent: #6cbf9f;
+    --accent-soft: #1d2f28;
     --on-accent: #0c1f18;
     --warn: #e0a24f;
     --danger: #e5786c;
@@ -67,13 +67,14 @@ button { cursor: pointer; }
   flex-direction: column;
 }
 
-main { flex: 1; padding: 20px 16px 96px; }
+/* Arriba deja libre la barra de estado del teléfono (env() en la web; la variable la inyecta Capacitor). */
+main { flex: 1; padding: calc(16px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) 22px 96px; }
 
 /* ---------- navegación ---------- */
 .tabs {
   position: fixed;
   left: 0; right: 0; bottom: 0;
-  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  padding: 8px 22px calc(8px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--border);
@@ -604,3 +605,94 @@ input[type='date'] { width: 100%; padding: 10px; border: 1px solid var(--border)
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- ajuste visual: menos marcos, menos verde ---------- */
+/* Tarjetas sin borde: se separan del fondo solo por el tono. */
+.card, .plan-row, .task, .row, .item { border-color: transparent; }
+.card { padding: 16px; }
+.plan-row.next { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.plan-row.due { box-shadow: none; }
+
+/* Campos: relleno tenue en vez de marco. */
+input[type='text'], input[type='password'], input[type='time'], input[type='number'], input[type='date'], select, textarea,
+.starter textarea, .plan-form textarea {
+  border-color: transparent;
+  background: var(--bg);
+}
+.card input[type='text'], .card input[type='time'], .card select, .card textarea { background: var(--bg); }
+input:focus, textarea:focus, select:focus { border-color: color-mix(in srgb, var(--accent) 50%, transparent); outline: none; }
+
+/* Opciones (15/25/50/90…): sin marco; la elegida, solo un tono más. */
+.seg button, .chips button { border-color: transparent; background: var(--bg); color: var(--muted); }
+.seg button[aria-pressed='true'], .chips button[aria-pressed='true'] { border-color: transparent; background: var(--accent-soft); color: var(--text); }
+
+/* Un solo botón lleno por pantalla: el de empezar. Los demás, suaves. */
+.big-btn { padding: 13px 16px; font-size: 1rem; }
+.add .btn, .small-btn, .manual .btn, .proposal .btn:not(.big-btn) { background: var(--accent-soft); color: var(--accent); }
+.starter-q { font-size: 1rem; }
+.starter { gap: 10px; }
+
+h2.group, main section > h2, .tasks h2, .backup h2 { margin: 28px 0 8px; font-weight: 600; }
+.coach { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
+details summary { color: var(--muted); font-size: 0.9rem; }
+
+
+
+/* ---------- Foco reorganizado ---------- */
+.icon-btn {
+  flex: none; width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: var(--surface); color: var(--muted);
+}
+.subhead { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.subhead h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
+.back { width: 40px; height: 40px; margin-left: -8px; border: 0; border-radius: 50%; background: none; color: var(--text); font-size: 2rem; line-height: 1; }
+
+/* Tres datos de un vistazo, mismo peso visual. */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.stat {
+  position: relative;
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.stat strong { font-size: 1.25rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat small { color: var(--muted); font-size: 0.72rem; line-height: 1.25; }
+.stat .meter { height: 4px; margin-top: 6px; }
+.stat.urgent strong { color: var(--warn); }
+.stat.neg strong { color: var(--danger); }
+.stat-set { display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.stat-set strong { color: var(--accent); }
+.stat-set input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+
+.today-study { margin-top: 0; }
+
+/* Botón-fila: icono, texto y flecha; se usa para juego y el menú. */
+.play-card { margin-top: 0; padding: 0; overflow: hidden; }
+.play-open {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 14px 16px; border: 0; background: none; text-align: left;
+}
+.play-card .stack-s { padding: 4px 16px 16px; }
+.play-icon { font-size: 1.4rem; }
+.chev { color: var(--muted); font-size: 1.4rem; line-height: 1; }
+.rescue-btn { margin-top: 0; border-style: solid; border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.rescue { margin-top: 0; }
+
+.menu { display: flex; flex-direction: column; border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 15px 16px; border: 0; background: none; text-align: left;
+}
+.menu button + button { border-top: 1px solid var(--border); }
+.menu button::after { content: '›'; color: var(--muted); font-size: 1.4rem; line-height: 1; }
+.menu small { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
+
+.settings-groups section:first-child h2 { margin-top: 0; }
+.prep-count { margin: 0 0 10px; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+.focus .tasks .sub:first-child { margin: 0 0 12px; }
+.play-open .body { display: flex; flex-direction: column; gap: 2px; }
+.play-open .sub { margin: 0; }

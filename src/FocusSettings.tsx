@@ -35,8 +35,9 @@ export default function FocusSettings() {
   }
 
   return (
-    <details className="focus-settings">
-      <summary>Ajustes del foco</summary>
+    <div className="settings-groups">
+      <section>
+      <h2>Tu meta</h2>
       <div className="card stack">
         <div className="field">
           <label htmlFor="goal-title">Qué estás preparando</label>
@@ -52,6 +53,12 @@ export default function FocusSettings() {
             {[60, 90, 120, 150, 180, 240, 300, 360].map(m => <option key={m} value={m}>{formatMinutes(m)}</option>)}
           </select>
         </div>
+      </div>
+      </section>
+
+      <section>
+      <h2>Bloques y juego</h2>
+      <div className="card stack">
         <div className="field">
           <label htmlFor="break-min">Descanso entre bloques</label>
           <select id="break-min" value={s.breakMin} onChange={e => updateSettings({ breakMin: Number(e.target.value) })}>
@@ -67,6 +74,12 @@ export default function FocusSettings() {
           </select>
         </div>
 
+      </div>
+      </section>
+
+      <section>
+      <h2>Avisos</h2>
+      <div className="card stack">
         <div className="field">
           <span>"¿Qué estás haciendo ahora?"</span>
           <div className="seg">
@@ -109,8 +122,14 @@ export default function FocusSettings() {
           )}
         </div>
 
+      </div>
+      </section>
+
+      <section>
+      <h2>Inteligencia artificial</h2>
+      <div className="card stack">
         <div className="field ai-field">
-          <label htmlFor="gemini-key">IA (Gemini): tu clave de API</label>
+          <label htmlFor="gemini-key">Clave de API de Gemini</label>
           <div className="add">
             <input
               id="gemini-key"
@@ -144,6 +163,7 @@ export default function FocusSettings() {
           )}
         </div>
       </div>
-    </details>
+      </section>
+    </div>
   )
 }
