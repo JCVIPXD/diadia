@@ -791,3 +791,4 @@ h3.subgroup { margin: 14px 0 8px; font-size: 0.8rem; font-weight: 600; color: va
 .editor .seg.wrap button { flex: 1 0 28%; }
 .area-chips button[aria-pressed='true'] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .seg button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+a.btn { display: block; text-decoration: none; text-align: center; }

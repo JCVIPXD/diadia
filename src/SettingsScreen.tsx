@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import AppDownload from './AppDownload'
 import Backup from './Backup'
 import FocusSettings from './FocusSettings'
 import SettingsPanel from './SettingsPanel'
@@ -17,6 +18,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
       </header>
       <SettingsPanel />
       <FocusSettings />
+      <AppDownload />
       <Backup />
     </div>
   )

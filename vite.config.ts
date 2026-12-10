@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'Día a día',
         short_name: 'diadia',
-        description: 'Seguimiento de hábitos personal, minimalista y local.',
+        description: 'Organiza tu día: tareas, hábitos y foco.',
         lang: 'es',
         display: 'standalone',
         orientation: 'portrait',

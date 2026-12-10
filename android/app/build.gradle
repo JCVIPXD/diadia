@@ -7,8 +7,9 @@ android {
         applicationId "com.diadia.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // El script de publicación (scripts/release-apk.mjs) pone la versión; un build normal queda en 1.
+        versionCode Integer.parseInt(System.getenv('DIADIA_VERSION_CODE') ?: '1')
+        versionName System.getenv('DIADIA_VERSION_NAME') ?: '1.0'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

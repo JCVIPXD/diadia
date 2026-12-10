@@ -69,8 +69,8 @@ export default function App() {
       <Watcher onGoToday={() => go('today')} />
       {updateReady && (
         <div className="toast" role="status">
-          <span>Hay una versión nueva</span>
-          <button onClick={() => applyUpdate()}>Actualizar</button>
+          <span>{updateReady === 'apk' ? 'Hay una versión nueva de la app' : 'Hay una versión nueva'}</span>
+          <button onClick={() => applyUpdate()}>{updateReady === 'apk' ? 'Descargar' : 'Actualizar'}</button>
         </div>
       )}
       <nav className="tabs" aria-label="Secciones">
