@@ -33,7 +33,9 @@ const run = (cmd, cwd = root) => execSync(cmd, { cwd, env, stdio: 'inherit' })
 
 mkdirSync(join(root, '.tmp'), { recursive: true })
 run('npm run android:sync')
-run(process.platform === 'win32' ? 'gradlew.bat assembleDebug -q' : './gradlew assembleDebug -q', join(root, 'android'))
+// Ruta completa: en este equipo cmd no busca programas en la carpeta actual.
+const gradlew = join(root, 'android', process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')
+run(`"${gradlew}" assembleDebug -q`, join(root, 'android'))
 
 const apk = join(root, '.tmp', 'diadia.apk')
 copyFileSync(join(root, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'), apk)
