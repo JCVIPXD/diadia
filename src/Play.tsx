@@ -8,7 +8,7 @@ import { formatClock } from './study'
 
 const OPTIONS = [10, 15, 30, 45]
 
-/** Saldo de juego ganado hoy y botón para jugar con temporizador. */
+/** Ocio (juegos, redes, videos) con temporizador, pagado con el tiempo de foco. */
 export function PlayCard({ d }: { d: FocusData }) {
   const [choosing, setChoosing] = useState(false)
   const perBlock = Math.round(d.settings.blockMin * d.settings.playRatio)
@@ -26,11 +26,11 @@ export function PlayCard({ d }: { d: FocusData }) {
         <button className="play-open" onClick={() => setChoosing(true)}>
           <span className="play-icon" aria-hidden="true">🎮</span>
           <span className="body">
-            <span className="title">Voy a jugar</span>
+            <span className="title">Tiempo de ocio</span>
             <span className="sub">
               {d.bank < 0
-                ? `Vas ${-d.bank} min en negativo: hoy ya jugaste más de lo ganado.`
-                : `Con temporizador. Tienes ${d.bank} min ganados (cada bloque de ${d.settings.blockMin} min da ${perBlock}).`}
+                ? `Vas ${-d.bank} min en negativo: hoy ya usaste más de lo ganado.`
+                : `Juegos, redes, videos… con temporizador. Llevas ${d.bank} min ganados (${d.settings.blockMin} min de foco dan ${perBlock}).`}
             </span>
           </span>
           <span className="chev" aria-hidden="true">›</span>
@@ -81,19 +81,18 @@ export function PlayRunning({ d, p, now }: { d: FocusData; p: PlaySession; now: 
 
   return (
     <div className={`focus-run play-run${over ? ' over' : ''}`}>
-      <p className="focus-label">{over ? 'Se acabó tu tiempo de juego' : 'Jugando con temporizador'}</p>
+      <p className="focus-label">{over ? 'Se acabó tu tiempo de ocio' : 'Ocio con temporizador'}</p>
       <div className="clock small"><span>{over ? `+${formatClock(-left)}` : formatClock(left)}</span></div>
       {over ? (
         <p className="center">
           <strong>Guarda y apaga.</strong> Cada minuto de más se descuenta de tu saldo.
-          {d.daysLeft !== null && d.daysLeft >= 0 && ` Faltan ${d.daysLeft} días.`}
         </p>
       ) : (
         <p className="center sub">Cuando suene, guarda y vuelve. Te aviso 5 minutos antes.</p>
       )}
       <p className="sub center">Lo siguiente al volver:</p>
       <p className="intention">{nextIntention(d)}</p>
-      <button className="btn block big-btn" onClick={stop}>Ya dejé de jugar</button>
+      <button className="btn block big-btn" onClick={stop}>Ya terminé</button>
       <button
         className="btn ghost block"
         onClick={async () => {
@@ -101,7 +100,7 @@ export function PlayRunning({ d, p, now }: { d: FocusData; p: PlaySession; now: 
           await startTwoMinutes(d)
         }}
       >
-        Dejé de jugar: empiezo 2 min de estudio
+        Terminé: empiezo 2 min de lo siguiente
       </button>
     </div>
   )

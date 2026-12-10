@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import CheckIn from './CheckIn'
+import { GearButton } from './Day'
+import { useFocusData, useNow } from './focusState'
+import Patterns from './Patterns'
 import { saveReview, type Checkin } from './db'
 import { addDays, consistency, heatmap, parseDate, streak, weekStart, weekSummary } from './habits'
 import { useCheckins, useHabitData, useReviews, useToday, type HabitData } from './hooks'
@@ -136,7 +140,7 @@ function Sleep({ checkins, todayStr }: { checkins: Map<string, Checkin>; todaySt
       <h2>Sueño · últimos 14 días</h2>
       <div className="card">
         {!stats ? (
-          <p className="sub">Anota a qué hora te acostaste y te levantaste en la pestaña Check-in y aquí verás tu regularidad.</p>
+          <p className="sub">Anota a qué hora te acostaste y te levantaste en "Registro de hoy" (arriba) y aquí verás tu regularidad.</p>
         ) : (
           <>
             <div className="bars" role="img" aria-label={`Horas dormidas en los últimos 14 días, promedio ${formatDuration(stats.avgMinutes)}`}>
@@ -167,13 +171,29 @@ function Sleep({ checkins, todayStr }: { checkins: Map<string, Checkin>; todaySt
   )
 }
 
-export default function Progress() {
+/** Dónde se te va el tiempo: horas con más distracciones y análisis con IA. */
+function Risk() {
+  const now = useNow(60_000)
+  const d = useFocusData(now)
+  if (!d) return null
+  return (
+    <section>
+      <h2>Tus horas de riesgo</h2>
+      <Patterns d={d} />
+    </section>
+  )
+}
+
+export default function Progress({ onSettings }: { onSettings: () => void }) {
   const data = useHabitData()
   const checkins = useCheckins()
   const todayStr = useToday()
+  const [checkin, setCheckin] = useState(false)
   if (!data || !checkins) return null
+  if (checkin) return <CheckIn onBack={() => setCheckin(false)} />
 
   const active = data.filter(d => !d.habit.archivedAt)
+  const today = checkins.get(todayStr)
 
   return (
     <>
@@ -182,7 +202,15 @@ export default function Progress() {
           <h1>Progreso</h1>
           <p>Lo que has ido construyendo</p>
         </div>
+        <GearButton onClick={onSettings} />
       </header>
+
+      <nav className="menu" aria-label="Registro del día">
+        <button onClick={() => setCheckin(true)}>
+          <span>Registro de hoy</span>
+          <small>{today ? 'hecho ✓' : 'ánimo, energía, sueño'}</small>
+        </button>
+      </nav>
 
       <WeekReview data={data} checkins={checkins} todayStr={todayStr} />
 
@@ -201,6 +229,7 @@ export default function Progress() {
       )}
 
       <Sleep checkins={checkins} todayStr={todayStr} />
+      <Risk />
     </>
   )
 }

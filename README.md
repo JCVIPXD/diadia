@@ -1,6 +1,6 @@
 # diadia (día a día)
 
-Seguimiento de hábitos personal, minimalista y local. PWA: un solo código para Android y laptop; los datos viven en el dispositivo (IndexedDB) y nada sale de él.
+Organizador personal del día (tareas de casa, trabajo, estudio, salud, trámites), hábitos y foco anti-procrastinación. Minimalista y local. PWA: un solo código para Android y laptop; los datos viven en el dispositivo (IndexedDB) y nada sale de él.
 
 ## Comandos
 
@@ -15,24 +15,25 @@ npm run lint
 
 ```
 src/
-  db.ts          esquema Dexie, tipos y escrituras
+  db.ts          esquema Dexie, tipos, escrituras y migraciones
+  areas.ts       áreas de las tareas (Estudio, Trabajo, Casa, Salud, Personal, Recados)
   habits.ts      lógica pura: fechas, rachas con perdón, consistencia (con tests)
-  hooks.ts       useToday, useHabitData
-  App.tsx        navegación
-  Today.tsx      pantalla "Hoy"
-  HabitList.tsx  lista de hábitos
-  HabitForm.tsx  crear / editar
-  Tasks.tsx      "Itinerario de hoy": tareas de una sola vez (hoy, mañana, pendientes de antes; editar y deshacer)
-  CheckIn.tsx    pestaña Check-in: sueño, ánimo, energía y nota del día
-  Progress.tsx   revisión semanal, calendario de calor por hábito, resumen de sueño
-  SettingsPanel.tsx  tema, hora de corte del día, hora objetivo de dormir
-  Backup.tsx     exportar / importar / compartir copia de seguridad
-  transfer.ts    lógica de exportar e importar (fusión por fila)
-  sleep.ts       cálculos de sueño (duración, regularidad)
-  reminderPlan.ts  planifica los avisos (lógica pura, con tests)
-  reminders.ts   programa las notificaciones en Android (Capacitor)
-  settings.ts    preferencias del dispositivo
-  updates.ts     aviso de "nueva versión"
+  anti.ts        lógica pura del día: estado y orden de tareas, ocio, pings, avisos (con tests)
+  hooks.ts       consultas en vivo (hábitos, tareas, foco…)
+  focusState.ts  datos combinados del día, descanso, empezar una tarea con temporizador
+  App.tsx        navegación: Hoy · Agenda · Hábitos · Progreso, Ajustes aparte, sesión a pantalla completa
+  Day.tsx        pantalla "Hoy": resumen, "lo siguiente", tareas, hábitos, ocio
+  Agenda.tsx     próximos días y tareas sin fecha
+  TaskList.tsx   fila de tarea, alta rápida y editor (área, fecha, hora, duración)
+  Session.tsx    bloque de foco y ocio a pantalla completa; descanso
+  Organize.tsx   organizar el día con IA, saltar con razón, "Perdí el tiempo"
+  HabitsDay.tsx  hábitos del día (dentro de Hoy)
+  HabitList.tsx  lista de hábitos · HabitForm.tsx crear / editar
+  Progress.tsx   revisión semanal, calendario por hábito, sueño, horas de riesgo · CheckIn.tsx registro del día
+  SettingsScreen.tsx  pantalla de Ajustes (SettingsPanel + FocusSettings + Backup)
+  ai.ts / gemini.ts   IA opcional (Gemini)
+  transfer.ts    exportar e importar (fusión por fila)
+  reminderPlan.ts / reminders.ts  recordatorios de hábitos en Android
 android/         proyecto nativo (Capacitor)
 ```
 
@@ -74,37 +75,33 @@ cd android
 
 Todo con CSS (sin librerías): transición al cambiar de pantalla, píldora deslizante en la navegación, palomita que se dibuja, anillo que se llena y brilla al completar el día, entrada escalonada de filas, tareas que se deslizan al quitarlas, y vibración corta al completar (solo Android). Con `prefers-reduced-motion` todo el movimiento se desactiva.
 
-## Modo Foco (anti-procrastinación)
+## El día (tareas + foco)
 
-Primera pestaña y la que se abre al entrar. Pensado para una meta con fecha (p. ej. la sustentación de la tesis):
-
-- **Cuenta regresiva** a la fecha de la meta y **minutos de estudio de hoy** frente a la meta diaria (con cuántos bloques faltan y racha de días estudiando).
-- **Bloque de foco:** antes de empezar hay que escribir *qué* se va a hacer, en concreto (intención de implementación). Durante el bloque se ocultan las pestañas, la pantalla no se apaga, el tiempo restante va en el título de la pestaña y se cuentan las **salidas de la app**; al volver, recuerda qué estabas haciendo.
-- **"Me distraje":** anota la distracción como tarea del itinerario de hoy para soltarla y volver.
-- **"¿No tienes ganas? Empieza solo 2 minutos":** al terminar propone seguir un bloque completo con lo mismo.
-- Al terminar: sonido + vibración + notificación (en Android, programada aunque la app esté cerrada) y la pregunta **"¿Lo cumpliste?"**. Luego un **descanso** con su propio temporizador.
-- **Lista de preparación** con temas sugeridos para una sustentación; "Estudiar" convierte un tema en la intención del siguiente bloque.
-- Bloques y lista van en la copia de seguridad (`focus`, `prep`). Lógica pura en `study.ts` (con tests); pantalla en `Focus.tsx`; avisos en `alerts.ts`.
+- **Tareas** con área, fecha opcional ("sin fecha" = para cuando se pueda), hora opcional (con hora, avisa) y duración. Lo que quedó sin hacer aparece en "Sin terminar de días anteriores" para pasarlo a hoy, dejarlo sin fecha o soltarlo.
+- **Hoy** muestra arriba tareas hechas, minutos de foco y ocio ganado; luego **"Lo siguiente"** (la próxima tarea, por hora) con un botón para empezarla con temporizador, "solo 2 minutos", saltarla u "otra cosa".
+- **Temporizador para cualquier tarea** (▶): pantalla completa sin pestañas, la pantalla no se apaga, cuenta las salidas de la app, "Me distraje" anota la distracción como tarea. Al terminar, "¿Lo cumpliste?": si sí, la tarea queda hecha. Después, descanso con su temporizador.
+- **Fecha importante** opcional (examen, entrega…) con cuenta regresiva en Hoy.
+- Migración: en la versión 6 de la base, el antiguo "plan del día" y la "lista de preparación" pasan a ser tareas (también al importar copias viejas).
 
 ### Anti-distracción (contra "pasé horas jugando sin darme cuenta")
 
-- **Plan del día con horario** (`Plan.tsx`): escribes qué debes lograr y cuándo estás libre, y la IA lo arma en bloques con hora (o se añaden a mano). Aviso a la hora del bloque y otro más firme a los 10 min si no empezó.
-- **Juego con temporizador** (`Play.tsx`): cada bloque cumplido da minutos de juego (60% de lo estudiado, configurable). "Voy a jugar" abre una cuenta atrás a pantalla completa con aviso a 5 min del final, alarma al terminar y avisos que escalan si te pasas (+5, +10, +20, +30); el tiempo de más se descuenta del saldo.
-- **"¿Qué estás haciendo ahora?"** (`Watcher.tsx`): en tu horario de estudio pregunta cada N min (no durante bloques, descansos ni juego con temporizador). Según la respuesta propone bloque, descanso con final, temporizador de juego o arrancar 2 minutos; si juegas sin saldo, la IA responde.
-- **Excusas al saltar un bloque:** hay que escribir el porqué y la IA responde a esa excusa concreta, con tu historial.
-- **"Perdí el tiempo"** (rescate): registras cuánto y con qué; la IA replantea solo lo esencial del resto del día, sin culpa.
-- **Horas de peligro** (`Patterns.tsx`): horas con más salidas, "jugando", bloques saltados y recaídas (calculado en el dispositivo); la IA da hallazgos y cambios concretos.
-- Todo funciona sin IA (con mensajes fijos y plan a mano). Lógica pura y avisos en `anti.ts` (con tests).
+- **Organizar mi día con IA:** escribes qué tienes que hacer y cuándo estás libre; la IA propone un horario que reprograma tus pendientes (sin borrar nada) y añade lo nuevo.
+- **Ocio con temporizador** (`Play.tsx`): cada bloque de foco cumplido da minutos de ocio (60%, configurable). Aviso a 5 min del final, alarma y avisos que escalan si te pasas; el tiempo de más se descuenta.
+- **"¿Qué estás haciendo ahora?"** (`Watcher.tsx`): pregunta cada N min en tu horario (no durante foco, descanso ni ocio con temporizador).
+- **Saltar con razón:** hay que escribir el porqué y la IA responde a esa excusa concreta, con tu historial.
+- **"Perdí el tiempo"**: registras cuánto y con qué; la IA reacomoda lo esencial del resto del día, sin culpa.
+- **Horas de riesgo** (en Progreso): horas con más salidas, "jugando", tareas saltadas y recaídas; la IA da hallazgos y cambios concretos.
+- Todo funciona sin IA (con mensajes fijos y a mano).
 
 ### IA (Gemini)
 
-- La clave se pega en **Foco → Ajustes del foco → IA** y se guarda solo en el dispositivo (`localStorage`): no va en el código, en GitHub ni en la copia de seguridad. Se manda en la cabecera `x-goog-api-key`, nunca en la URL.
-- `gemini.ts`: cliente mínimo (respuestas JSON con esquema, errores legibles, comprobación de la clave y elección de un modelo "flash"). `ai.ts`: los prompts y el contexto que se envía (meta, días restantes, plan, temas, saldo; nunca la copia entera).
+- La clave se pega en **Ajustes (⚙) → Inteligencia artificial** y se guarda solo en el dispositivo (`localStorage`): no va en el código, en GitHub ni en la copia de seguridad. Se manda en la cabecera `x-goog-api-key`, nunca en la URL.
+- `gemini.ts`: cliente mínimo (respuestas JSON con esquema, errores legibles, comprobación de la clave y elección de un modelo "flash"). `ai.ts`: los prompts y el contexto que se envía (tareas de hoy y sin fecha, foco, saldo de ocio, fecha importante; nunca la copia entera).
 - Solo se llama a la IA cuando tocas un botón.
 
 ### Avisos
 
-`planAntiNotifications` (en `anti.ts`) calcula todo lo que hay que avisar a futuro (fin de bloque y de descanso, plan, juego, pings). En Android se programan como notificaciones locales marcadas `extra.owner = 'anti'`, para que los recordatorios de hábitos no las borren. En la web, `Watcher` los dispara (sonido + notificación del navegador) **solo mientras diadia esté abierta**, aunque sea en otra pestaña.
+`planAntiNotifications` (en `anti.ts`) calcula todo lo que hay que avisar a futuro (fin de bloque y de descanso, tareas con hora, ocio, pings). En Android se programan como notificaciones locales marcadas `extra.owner = 'anti'`, para que los recordatorios de hábitos no las borren. En la web, `Watcher` los dispara (sonido + notificación del navegador) **solo mientras diadia esté abierta**, aunque sea en otra pestaña.
 
 ## Hoja de ruta
 

@@ -71,4 +71,15 @@ describe('importBackup', () => {
     const n = await importBackup(file(backup({ habits: [habit('a', 'ok', 1), { nombre: 'sin id' }, null] })))
     expect(n).toBe(1)
   })
+
+  it('una copia antigua con plan del día y temas los convierte en tareas', async () => {
+    const plan = [{ id: 'p1', date: '2026-12-05', time: '10:00', intention: 'Repasar', minutes: 25, focusId: 'f', createdAt: 1, updatedAt: 5 }]
+    const prep = [{ id: 'q1', title: 'Metodología', createdAt: 1, updatedAt: 5 }]
+    await importBackup(file(backup({ plan, prep })))
+    expect(await db.tasks.get('p1')).toMatchObject({ title: 'Repasar', date: '2026-12-05', time: '10:00', minutes: 25, doneAt: 5 })
+    expect(await db.tasks.get('q1')).toMatchObject({ title: 'Metodología', area: 'estudio' })
+    expect((await db.tasks.get('q1'))?.date).toBeUndefined()
+    await importBackup(file(backup({ plan, prep })))
+    expect(await db.tasks.count()).toBe(2)
+  })
 })

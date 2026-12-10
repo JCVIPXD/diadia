@@ -15,7 +15,7 @@ export default function SettingsPanel() {
 
   return (
     <section className="settings">
-      <h2>Ajustes</h2>
+      <h2>Apariencia y día</h2>
       <div className="card stack">
         <div className="field">
           <span>Tema</span>

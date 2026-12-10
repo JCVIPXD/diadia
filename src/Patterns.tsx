@@ -24,7 +24,7 @@ function load(): Saved | null {
 /** Horas con más señales de distracción, calculadas en el dispositivo (sin IA). */
 function dangerHours(summary: ReturnType<typeof summarizePatterns>) {
   return Object.entries(summary.porHora)
-    .map(([h, r]) => ({ h: Number(h), score: r.salidas + r.jugando * 3 + r.saltados * 2 + r.recaidas / 15 }))
+    .map(([h, r]) => ({ h: Number(h), score: r.salidas + r.jugando * 3 + r.saltadas * 2 + r.recaidas / 15 }))
     .filter(x => x.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
@@ -34,7 +34,7 @@ export default function Patterns({ d }: { d: FocusData }) {
   const [saved, setSaved] = useState<Saved | null>(load)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const summary = summarizePatterns(d.sessions, d.pings, d.plan, d.slips, DAYS, d.day)
+  const summary = summarizePatterns(d.sessions, d.pings, d.tasks, d.slips, DAYS, d.day)
   const danger = dangerHours(summary)
   const signals = d.pings.length + d.slips.length + d.sessions.length
 

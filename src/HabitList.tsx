@@ -2,11 +2,10 @@ import { useState, type CSSProperties } from 'react'
 import { restoreHabit, SOFT_HABIT_LIMIT, type Habit } from './db'
 import { consistency, describeSchedule, isPaused, streak } from './habits'
 import { useHabitData, useToday } from './hooks'
-import Backup from './Backup'
+import { GearButton } from './Day'
 import HabitForm from './HabitForm'
-import SettingsPanel from './SettingsPanel'
 
-export default function HabitList({ startNew = false }: { startNew?: boolean }) {
+export default function HabitList({ startNew = false, onSettings }: { startNew?: boolean; onSettings: () => void }) {
   const data = useHabitData()
   const day = useToday()
   // undefined = lista, 'new' = crear, Habit = editar
@@ -36,9 +35,12 @@ export default function HabitList({ startNew = false }: { startNew?: boolean }) 
             {active.length} de {SOFT_HABIT_LIMIT} recomendados
           </p>
         </div>
-        <button className="btn" onClick={() => setEditing('new')}>
-          Nuevo
-        </button>
+        <div className="head-actions">
+          <button className="btn" onClick={() => setEditing('new')}>
+            Nuevo
+          </button>
+          <GearButton onClick={onSettings} />
+        </div>
       </header>
 
       <ul className="list">
@@ -81,8 +83,6 @@ export default function HabitList({ startNew = false }: { startNew?: boolean }) 
         </details>
       )}
 
-      <SettingsPanel />
-      <Backup />
     </>
   )
 }

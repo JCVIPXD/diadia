@@ -18,7 +18,7 @@ function antiInput(d: FocusData, now: number): AntiInput {
     focus: d.activeFocus,
     play: d.activePlay,
     breakUntil: d.breakUntil,
-    plan: d.plan,
+    tasks: d.tasks,
     lastPingAt: d.lastPingAt,
     enabled: s.pingEnabled,
     pingStart: s.pingStart,
@@ -29,7 +29,7 @@ function antiInput(d: FocusData, now: number): AntiInput {
 
 // ---------------------------------------------------------------- "¿Qué estás haciendo ahora?"
 
-function PingPrompt({ d, onClose, onGoFocus }: { d: FocusData; onClose: () => void; onGoFocus: () => void }) {
+function PingPrompt({ d, onClose, onGoToday }: { d: FocusData; onClose: () => void; onGoToday: () => void }) {
   const [answer, setAnswer] = useState<PingAnswer | null>(null)
   const [aiMsg, setAiMsg] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -52,7 +52,6 @@ function PingPrompt({ d, onClose, onGoFocus }: { d: FocusData; onClose: () => vo
 
   async function twoMin() {
     await startTwoMinutes(d)
-    onGoFocus()
     onClose()
   }
 
@@ -64,21 +63,21 @@ function PingPrompt({ d, onClose, onGoFocus }: { d: FocusData; onClose: () => vo
             <h2 id="ping-title">¿Qué estás haciendo ahora?</h2>
             <p className="sub">Sé honesto: nadie más lo ve, y solo sirve si es verdad.</p>
             <div className="ping-grid">
-              <button onClick={() => reply('study')}>📚 Estudiando</button>
+              <button onClick={() => reply('study')}>✅ En lo que toca</button>
               <button onClick={() => reply('rest')}>☕ Descansando</button>
               <button onClick={() => reply('play')}>🎮 Jugando</button>
-              <button onClick={() => reply('other')}>📱 Otra cosa</button>
+              <button onClick={() => reply('other')}>📱 Celular u otra cosa</button>
             </div>
           </>
         ) : answer === 'study' ? (
           <>
             <h2>Bien.</h2>
             {d.activeFocus ? (
-              <p>Sigue con tu bloque.</p>
+              <p>Sigue con lo tuyo.</p>
             ) : (
-              <p>Pero no hay un bloque corriendo. Ponlo para que cuente y nada te saque.</p>
+              <p>Ponle temporizador a lo que estás haciendo: así cuenta y nada te saca.</p>
             )}
-            {!d.activeFocus && <button className="btn block" onClick={() => { onGoFocus(); onClose() }}>Ir a Foco</button>}
+            {!d.activeFocus && <button className="btn block" onClick={() => { onGoToday(); onClose() }}>Ir a Hoy</button>}
             <button className="btn ghost block" onClick={onClose}>Cerrar</button>
           </>
         ) : answer === 'rest' ? (
@@ -87,7 +86,7 @@ function PingPrompt({ d, onClose, onGoFocus }: { d: FocusData; onClose: () => vo
             <p>¿Cuánto? Pon el temporizador para que el descanso no se convierta en una tarde.</p>
             <div className="seg">
               {[5, 10, 15].map(m => (
-                <button key={m} onClick={() => { primeAudio(); setBreakUntil(Date.now() + m * 60_000); onGoFocus(); onClose() }}>{m} min</button>
+                <button key={m} onClick={() => { primeAudio(); setBreakUntil(Date.now() + m * 60_000); onGoToday(); onClose() }}>{m} min</button>
               ))}
             </div>
             <button className="btn ghost block" onClick={onClose}>Cerrar</button>
@@ -95,30 +94,29 @@ function PingPrompt({ d, onClose, onGoFocus }: { d: FocusData; onClose: () => vo
         ) : answer === 'play' && d.bank > 0 ? (
           <>
             <h2>Gracias por la honestidad.</h2>
-            <p>Tienes <strong>{d.bank} min</strong> de juego ganados. Pon el temporizador ya, para que la partida tenga un final.</p>
+            <p>Tienes <strong>{d.bank} min</strong> de ocio ganados. Pon el temporizador ya, para que tenga un final.</p>
             <button
               className="btn block"
               onClick={async () => {
                 primeAudio()
                 await startPlay(d.day, Math.min(d.bank, 30))
-                onGoFocus()
                 onClose()
               }}
             >
-              Jugar {Math.min(d.bank, 30)} min con temporizador
+              {Math.min(d.bank, 30)} min con temporizador
             </button>
-            <button className="btn ghost block" onClick={twoMin}>Mejor dejo de jugar y empiezo 2 min</button>
+            <button className="btn ghost block" onClick={twoMin}>Mejor lo dejo y empiezo 2 min</button>
           </>
         ) : (
           <>
-            <h2>{answer === 'play' ? 'Guarda la partida.' : 'Ok. Vuelve.'}</h2>
+            <h2>{answer === 'play' ? 'Guarda y suelta.' : 'Ok. Vuelve.'}</h2>
             {loading ? (
               <p className="sub">Pensando…</p>
             ) : (
               <p>
                 {aiMsg ??
                   (answer === 'play'
-                    ? 'No tienes minutos de juego ganados. Guarda, suelta el control y haz solo 2 minutos de lo siguiente. Solo dos.'
+                    ? 'No tienes minutos de ocio ganados. Guarda, suéltalo y haz solo 2 minutos de lo siguiente. Solo dos.'
                     : 'Suéltalo y haz solo 2 minutos de lo siguiente. Lo difícil es arrancar.')}
               </p>
             )}
@@ -138,7 +136,7 @@ function PingPrompt({ d, onClose, onGoFocus }: { d: FocusData; onClose: () => vo
  * Siempre montado: mantiene los avisos programados en Android, los dispara en la web mientras
  * la app esté abierta y hace la pregunta "¿Qué estás haciendo ahora?" cuando toca.
  */
-export default function Watcher({ onGoFocus }: { onGoFocus: () => void }) {
+export default function Watcher({ onGoToday }: { onGoToday: () => void }) {
   const now = useNow(15_000)
   const d = useFocusData(now)
   const [asking, setAsking] = useState(false)
@@ -180,5 +178,5 @@ export default function Watcher({ onGoFocus }: { onGoFocus: () => void }) {
   }, [d, now, asking])
 
   if (!d || !asking) return null
-  return <PingPrompt d={d} onClose={() => setAsking(false)} onGoFocus={onGoFocus} />
+  return <PingPrompt d={d} onClose={() => setAsking(false)} onGoToday={onGoToday} />
 }

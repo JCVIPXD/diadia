@@ -696,3 +696,98 @@ details summary { color: var(--muted); font-size: 0.9rem; }
 .focus .tasks .sub:first-child { margin: 0 0 12px; }
 .play-open .body { display: flex; flex-direction: column; gap: 2px; }
 .play-open .sub { margin: 0; }
+
+/* ---------- rediseño: el día completo ---------- */
+.head-actions { display: flex; align-items: center; gap: 8px; }
+.back-link { display: block; margin-bottom: 4px; font-size: 0.85rem; }
+.countdown-line { margin: -6px 0 14px; font-size: 0.85rem; color: var(--muted); }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.section-head h2 { margin-bottom: 8px; }
+.empty-line { margin: 4px 0 10px; }
+.done-toggle { display: block; margin: 18px 0 8px; }
+.link.danger { color: var(--danger); }
+
+/* Ahora: lo siguiente que toca */
+.now { display: flex; flex-direction: column; gap: 10px; }
+.now.due { box-shadow: inset 3px 0 0 var(--warn); }
+.now-label { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.now.due .now-label { color: var(--warn); }
+.now-title { margin: 0; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.now-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; }
+
+/* Fila de tarea: marcar, tocar para editar, ▶ para empezar con temporizador */
+.task-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  animation: rise 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+.task-row.next { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.task-row.due { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 60%, transparent); }
+.task-row.done .title { color: var(--muted); text-decoration: line-through; }
+.task-row.skipped { opacity: 0.55; }
+.task-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 2px 0; border: 0; background: none; text-align: left; }
+.task-body .title { font-weight: 500; overflow-wrap: anywhere; }
+.task-body .sub { margin: 0; font-size: 0.8rem; }
+.start-btn {
+  flex: none; width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  font-size: 0.85rem;
+}
+.list { gap: 8px; }
+
+/* Alta rápida */
+.quick-add { margin-top: 10px; }
+.quick-add .add { margin-top: 0; }
+.qa-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.area-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.area-chips button {
+  padding: 7px 11px;
+  border: 0; border-radius: 999px;
+  background: var(--surface); color: var(--muted);
+  font-size: 0.82rem;
+}
+.area-chips button[aria-pressed='true'] { background: var(--accent-soft); color: var(--text); }
+.qa-time { display: flex; align-items: center; gap: 12px; }
+.qa-time input { width: auto; }
+.add-card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.add-card .quick-add { margin-top: 4px; }
+.add-card .area-chips button { background: var(--bg); }
+
+/* Fecha a elegir dentro de un grupo de opciones */
+.seg-date {
+  position: relative; flex: 1;
+  display: grid; place-items: center;
+  padding: 10px 8px; border-radius: 12px;
+  background: var(--bg); color: var(--muted);
+  font-size: 0.875rem; text-align: center;
+}
+.seg-date.on { background: var(--accent-soft); color: var(--text); }
+.seg-date input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+
+/* Editor de tarea (hoja inferior) */
+.overlay .editor { max-height: calc(100vh - 32px); overflow-y: auto; gap: 10px; }
+.editor-title { font-size: 1.1rem; font-weight: 600; }
+.editor .field-label { margin-top: 4px; }
+.editor .seg button, .editor .area-chips button { background: var(--bg); }
+.editor-row { display: flex; flex-direction: column; gap: 6px; }
+.editor-delete { display: flex; align-items: center; gap: 14px; margin: 4px auto 0; }
+
+.organize { margin-bottom: 10px; }
+
+/* Hábitos dentro de Hoy */
+.habits-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.habits-head .ring { width: 52px; height: 52px; }
+.habits-head .ring svg { width: 52px; height: 52px; }
+.habits-head .sub { margin: 0; }
+h3.subgroup { margin: 14px 0 8px; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.empty-habits { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.empty-habits .sub { margin: 0; }
+.menu { margin-bottom: 8px; }
+.editor .seg.wrap button { flex: 1 0 28%; }
+.area-chips button[aria-pressed='true'] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.seg button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }

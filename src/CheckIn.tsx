@@ -37,7 +37,7 @@ function Scale({ label, hint, options, value, onChange }: { label: string; hint:
 }
 
 /** Pantalla de check-in: sueño, ánimo, energía y una nota del día. Todo opcional; se guarda al cambiar. */
-export default function CheckIn() {
+export default function CheckIn({ onBack }: { onBack: () => void }) {
   const checkins = useCheckins()
   const todayStr = useToday()
   const [offset, setOffset] = useState(0) // 0 = hoy, -1 = ayer…
@@ -52,9 +52,10 @@ export default function CheckIn() {
     <>
       <header className="head">
         <div>
+          <button className="link inline back-link" onClick={onBack}>‹ Progreso</button>
           <div className="daynav">
             <button aria-label="Día anterior" disabled={offset <= -MAX_BACK} onClick={() => setOffset(o => o - 1)}>‹</button>
-            <h1>Check-in</h1>
+            <h1>Registro</h1>
             <button aria-label="Día siguiente" disabled={offset === 0} onClick={() => setOffset(o => o + 1)}>›</button>
           </div>
           <p className="date">
@@ -65,7 +66,7 @@ export default function CheckIn() {
 
       <p className="intro">
         Un minuto al día para ver cómo se relacionan tus hábitos con cómo duermes y cómo te sientes. Todo es opcional y se guarda solo;
-        lo verás resumido en <strong>Progreso</strong>.
+        lo verás resumido en Progreso.
       </p>
 
       <section className="card checkin">

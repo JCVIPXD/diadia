@@ -7,14 +7,14 @@ export interface Settings {
   rolloverHour: number // 0–6: hora a la que "cambia" el día
   bedtimeGoal: string // HH:mm, hora objetivo para acostarse
   bedtimeReminder: boolean // avisar 30 min antes (solo en la app Android)
-  // Modo Foco
-  goalTitle: string // "Sustentación de tesis"
+  // Foco (temporizador de tareas)
+  goalTitle: string // fecha importante opcional: "Entrega del proyecto"
   goalDate?: string // YYYY-MM-DD; sin valor = sin cuenta regresiva
-  studyGoalMin: number // minutos de estudio al día
+  studyGoalMin: number // minutos de foco al día
   blockMin: number // duración del bloque de foco
   breakMin: number // duración del descanso
   // Anti-distracción
-  playRatio: number // minutos de juego ganados por minuto estudiado (0.6 = 15 por bloque de 25)
+  playRatio: number // minutos de ocio ganados por minuto de foco (0.6 = 15 por bloque de 25)
   pingEnabled: boolean // preguntar "¿Qué estás haciendo ahora?"
   pingStart: string // HH:mm, desde cuándo preguntar
   pingEnd: string // HH:mm, hasta cuándo
@@ -30,7 +30,7 @@ const DEFAULTS: Settings = {
   rolloverHour: 4,
   bedtimeGoal: '23:00',
   bedtimeReminder: false,
-  goalTitle: 'Sustentación de tesis',
+  goalTitle: '',
   studyGoalMin: 180,
   blockMin: 25,
   breakMin: 5,

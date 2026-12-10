@@ -1,13 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { buildContext } from './ai'
 import { primeAudio } from './alerts'
-import { earnedPlayMin, nextPending, spentPlayMin } from './anti'
-import { startFocus } from './db'
-import { useAntiData, useFocusSessions, usePrep, useToday } from './hooks'
+import { earnedPlayMin, nextTask, spentPlayMin } from './anti'
+import { startFocus, type Task } from './db'
+import { useAntiData, useFocusSessions, useTasks, useToday } from './hooks'
 import { useSettings } from './settings'
 import { daysUntil, minutesByDay } from './study'
 
-// Estado compartido del modo Foco: el descanso en curso y los datos combinados que usan sus pantallas.
+// Estado compartido del día: el descanso en curso y los datos combinados que usan las pantallas.
 
 const BREAK_KEY = 'diadia:breakUntil'
 
@@ -58,36 +58,35 @@ export function useNow(ms = 1000) {
   return now
 }
 
-/** Todo lo que necesitan las pantallas del modo Foco. undefined mientras carga. */
+/** Todo lo que necesitan las pantallas del día (foco, ocio, avisos, IA). undefined mientras carga. */
 export function useFocusData(now: number) {
   const sessions = useFocusSessions()
-  const prep = usePrep()
+  const tasks = useTasks()
   const anti = useAntiData()
   const day = useToday()
   const settings = useSettings()
   const breakEnd = useBreakUntil()
-  if (!sessions || !prep || !anti) return undefined
+  if (!sessions || !tasks || !anti) return undefined
 
   const byDay = minutesByDay(sessions, now)
   const todayMin = byDay.get(day) ?? 0
   const bank = earnedPlayMin(sessions, day, settings.playRatio) - spentPlayMin(anti.play, day, now)
-  const daysLeft = settings.goalDate ? daysUntil(day, settings.goalDate) : null
+  const daysLeft = settings.goalDate && settings.goalTitle.trim() ? daysUntil(day, settings.goalDate) : null
   const ctx = () =>
     buildContext({
       now: new Date(now),
       date: day,
       goalTitle: settings.goalTitle,
       daysLeft,
-      studyGoalMin: settings.studyGoalMin,
-      studiedTodayMin: todayMin,
+      focusGoalMin: settings.studyGoalMin,
+      focusTodayMin: todayMin,
       playBankMin: bank,
-      prep,
-      plan: anti.plan,
+      tasks,
     })
 
   return {
     sessions,
-    prep,
+    tasks,
     ...anti,
     day,
     settings,
@@ -105,15 +104,23 @@ export function useFocusData(now: number) {
 
 export type FocusData = NonNullable<ReturnType<typeof useFocusData>>
 
-const STARTER = 'Abrir el material y hacer solo lo primero'
+const STARTER = 'Empezar lo primero que toca, solo 2 minutos'
 
-/** Lo siguiente concreto para estudiar: el bloque pendiente del plan, o el primer tema sin preparar. */
+/** Lo siguiente concreto: la próxima tarea pendiente de hoy. */
 export function nextIntention(d: FocusData) {
-  return nextPending(d.plan, d.day)?.intention ?? d.prep.find(p => !p.doneAt)?.title ?? STARTER
+  return nextTask(d.tasks, d.day)?.title ?? STARTER
+}
+
+/** Empieza el temporizador de una tarea (con su duración, o la indicada). */
+export async function startTask(d: FocusData, t: Task, minutes?: number) {
+  primeAudio()
+  await startFocus({ date: d.day, intention: t.title, plannedMin: minutes ?? t.minutes ?? d.settings.blockMin, taskId: t.id })
 }
 
 /** Empieza un arranque de 2 minutos con lo siguiente que toca. */
 export async function startTwoMinutes(d: FocusData) {
+  const t = nextTask(d.tasks, d.day)
+  if (t) return startTask(d, t, 2)
   primeAudio()
-  await startFocus({ date: d.day, intention: nextIntention(d), plannedMin: 2 })
+  await startFocus({ date: d.day, intention: STARTER, plannedMin: 2 })
 }

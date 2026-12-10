@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
 import type { EntityTable, IDType } from 'dexie'
-import { db, type Checkin, type Completion, type FocusSession, type Habit, type Ping, type PlanBlock, type PlaySession, type PrepItem, type Review, type Slip, type Task } from './db'
+import { convertLegacy, db, type Checkin, type Completion, type FocusSession, type Habit, type Ping, type PlanBlock, type PlaySession, type PrepItem, type Review, type Slip, type Task } from './db'
 import { toDateStr } from './habits'
 
 const FORMAT = 'diadia-backup'
@@ -126,7 +126,7 @@ export async function importBackup(file: File): Promise<number> {
   }
   if (data.format !== FORMAT || data.version !== 1) throw new Error('Este archivo no es una copia de diadia')
 
-  return db.transaction('rw', [db.habits, db.completions, db.tasks, db.checkins, db.reviews, db.focus, db.prep, db.plan, db.play, db.pings, db.slips], async () => {
+  const n = await db.transaction('rw', [db.habits, db.completions, db.tasks, db.checkins, db.reviews, db.focus, db.prep, db.plan, db.play, db.pings, db.slips], async () => {
     const counts = await Promise.all([
       mergeTable(db.habits, data.habits),
       mergeTable(db.completions, data.completions),
@@ -142,4 +142,6 @@ export async function importBackup(file: File): Promise<number> {
     ])
     return counts.reduce((a, b) => a + b, 0)
   })
+  await convertLegacy() // las copias de antes traen el plan del día y los temas en tablas antiguas
+  return n
 }

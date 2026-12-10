@@ -46,12 +46,19 @@ export interface Completion {
   deletedAt?: number
 }
 
-// Tarea de una sola vez (no un hábito). Sin rachas ni "vencida": si no se
+// Tarea de una sola vez (no un hábito): limpiar, estudiar, un trámite… Sin rachas: si no se
 // termina, al día siguiente se decide pasarla a hoy o soltarla.
 export interface Task {
   id: string
   title: string
-  date: string // día planeado, YYYY-MM-DD
+  date?: string // día planeado, YYYY-MM-DD; sin valor = "sin fecha" (para cuando se pueda)
+  time?: string // HH:mm: con hora entra en la agenda del día y avisa
+  minutes?: number // duración estimada: es la del temporizador al empezarla
+  area?: string // ver areas.ts
+  nudge?: string // aviso insistente si no se empieza a tiempo (lo propone la IA)
+  focusId?: string // último bloque de foco con que se trabajó
+  skippedAt?: number
+  skipReason?: string
   createdAt: number
   doneAt?: number
   updatedAt: number
@@ -79,14 +86,15 @@ export interface Review {
   deletedAt?: number
 }
 
-// Bloque de estudio (modo Foco). Sin `endedAt` = está en curso (como mucho uno a la vez).
+// Bloque de foco con temporizador (de cualquier tarea). Sin `endedAt` = está en curso (como mucho uno a la vez).
 export type FocusResult = 'done' | 'half' | 'no'
 
 export interface FocusSession {
   id: string
   date: string // día lógico en que empezó, YYYY-MM-DD
   intention: string // qué se va a hacer, en concreto
-  prepId?: string // tema de la lista de preparación, si salió de ahí
+  prepId?: string // (antiguo) tema de la lista de preparación
+  taskId?: string // tarea en la que se trabajó
   plannedMin: number
   startedAt: number
   endedAt?: number
@@ -99,7 +107,8 @@ export interface FocusSession {
   deletedAt?: number
 }
 
-// Bloque del plan del día, con hora. Hecho = tiene focusId (se empezó); saltado = skippedAt.
+// (Antiguo) bloque del plan del día. Desde la versión 6 son tareas con hora; la tabla queda
+// solo para leer copias viejas.
 export interface PlanBlock {
   id: string
   date: string // día lógico
@@ -150,7 +159,7 @@ export interface Slip {
   deletedAt?: number
 }
 
-// Tema de la lista de preparación (p. ej. de la sustentación).
+// (Antiguo) tema de la lista de preparación. Desde la versión 6 son tareas sin fecha.
 export interface PrepItem {
   id: string
   title: string
@@ -196,6 +205,33 @@ db.version(5).stores({
   slips: 'id, date, updatedAt',
 })
 
+// Los bloques del plan y los temas pasan a ser tareas (mismo id: convertir dos veces no duplica).
+export const planToTask = (b: PlanBlock): Task => ({
+  id: b.id, title: b.intention, date: b.date, time: b.time, minutes: b.minutes, area: 'estudio', nudge: b.nudge, focusId: b.focusId,
+  skippedAt: b.skippedAt, skipReason: b.skipReason, doneAt: b.focusId ? b.updatedAt : undefined,
+  createdAt: b.createdAt, updatedAt: b.updatedAt, deletedAt: b.deletedAt,
+})
+export const prepToTask = (p: PrepItem): Task => ({
+  id: p.id, title: p.title, area: 'estudio', doneAt: p.doneAt, createdAt: p.createdAt, updatedAt: p.updatedAt, deletedAt: p.deletedAt,
+})
+
+db.version(6)
+  .stores({ tasks: 'id, date, updatedAt' })
+  .upgrade(async tx => {
+    const plan = (await tx.table('plan').toArray()) as PlanBlock[]
+    const prep = (await tx.table('prep').toArray()) as PrepItem[]
+    await tx.table('tasks').bulkPut([...plan.filter(b => !b.deletedAt).map(planToTask), ...prep.filter(p => !p.deletedAt).map(prepToTask)])
+  })
+
+/** Convierte lo que haya en las tablas antiguas y aún no exista como tarea (p. ej. tras importar una copia vieja). */
+export async function convertLegacy() {
+  const [plan, prep] = await Promise.all([db.plan.filter(b => !b.deletedAt).toArray(), db.prep.filter(p => !p.deletedAt).toArray()])
+  const rows = [...plan.map(planToTask), ...prep.map(prepToTask)]
+  if (!rows.length) return
+  const existing = await db.tasks.bulkGet(rows.map(r => r.id))
+  await db.tasks.bulkPut(rows.filter((_, i) => !existing[i]))
+}
+
 export const SOFT_HABIT_LIMIT = 5
 
 export type HabitInput = Pick<Habit, 'name' | 'identity' | 'cue' | 'tiny' | 'period' | 'time' | 'goal' | 'schedule'>
@@ -229,15 +265,39 @@ export async function setCompletion(habitId: string, date: string, level: Level 
   else await db.completions.update(id, { deletedAt: now, updatedAt: now })
 }
 
-export function addTask(title: string, date: string) {
+export type TaskInput = Pick<Task, 'title' | 'date' | 'time' | 'minutes' | 'area' | 'nudge'>
+
+export function addTask(input: TaskInput) {
   const now = Date.now()
-  return db.tasks.add({ id: crypto.randomUUID(), title, date, createdAt: now, updatedAt: now })
+  return db.tasks.add({ ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now })
+}
+
+/** `undefined` en un campo lo borra (p. ej. quitar la hora). */
+export const updateTask = (id: string, patch: Partial<TaskInput>) => db.tasks.update(id, { ...patch, updatedAt: Date.now() })
+
+export const skipTask = (id: string, skipReason: string) =>
+  db.tasks.update(id, { skippedAt: Date.now(), skipReason, updatedAt: Date.now() })
+
+export const unskipTask = (id: string) => db.tasks.update(id, { skippedAt: undefined, skipReason: undefined, updatedAt: Date.now() })
+
+/** Bloque de un horario propuesto: `ref` = id de una tarea existente que se reprograma; sin ref = tarea nueva. */
+export type ScheduleItem = Pick<Task, 'title' | 'time' | 'minutes' | 'area' | 'nudge'> & { ref?: string }
+
+/** Aplica un horario al día: reprograma las tareas referidas y crea las nuevas. No borra nada. */
+export async function applySchedule(date: string, items: ScheduleItem[]) {
+  const now = Date.now()
+  await db.transaction('rw', db.tasks, async () => {
+    for (const [i, { ref, ...b }] of items.entries()) {
+      if (ref && (await db.tasks.get(ref))) await db.tasks.update(ref, { date, time: b.time, minutes: b.minutes, nudge: b.nudge, skippedAt: undefined, updatedAt: now })
+      else await db.tasks.add({ ...b, id: crypto.randomUUID(), date, createdAt: now + i, updatedAt: now })
+    }
+  })
 }
 
 export const toggleTask = (id: string, done: boolean) =>
   db.tasks.update(id, { doneAt: done ? Date.now() : undefined, updatedAt: Date.now() })
 
-export const moveTask = (id: string, date: string) => db.tasks.update(id, { date, updatedAt: Date.now() })
+export const moveTask = (id: string, date?: string) => db.tasks.update(id, { date, updatedAt: Date.now() })
 
 export const renameTask = (id: string, title: string) => db.tasks.update(id, { title, updatedAt: Date.now() })
 
@@ -256,7 +316,7 @@ export async function saveCheckin(date: string, patch: CheckinPatch) {
 // ---------- modo Foco ----------
 
 /** Empieza un bloque. Si quedó otro abierto (p. ej. se cerró la app), lo cierra antes. */
-export async function startFocus(input: { date: string; intention: string; plannedMin: number; prepId?: string }) {
+export async function startFocus(input: { date: string; intention: string; plannedMin: number; taskId?: string }) {
   const now = Date.now()
   const open = await db.focus.filter(f => !f.endedAt && !f.deletedAt).toArray()
   for (const f of open) {
@@ -265,6 +325,7 @@ export async function startFocus(input: { date: string; intention: string; plann
   }
   const id = crypto.randomUUID()
   await db.focus.add({ ...input, id, startedAt: now, distractions: 0, leaves: 0, updatedAt: now })
+  if (input.taskId) await db.tasks.update(input.taskId, { focusId: id, skippedAt: undefined, updatedAt: now })
   return id
 }
 
@@ -279,32 +340,6 @@ export async function addFocusNote(id: string, note: string) {
   const f = await db.focus.get(id)
   if (f) await db.focus.update(id, { notes: [...(f.notes ?? []), note], updatedAt: Date.now() })
 }
-
-// ---------- plan del día ----------
-
-export type PlanInput = Pick<PlanBlock, 'time' | 'intention' | 'minutes' | 'nudge'>
-
-/** Sustituye los bloques pendientes (no empezados ni saltados) de ese día por los nuevos. */
-export async function replacePendingPlan(date: string, blocks: PlanInput[]) {
-  const now = Date.now()
-  await db.transaction('rw', db.plan, async () => {
-    const pending = await db.plan.where('date').equals(date).filter(b => !b.deletedAt && !b.focusId && !b.skippedAt).toArray()
-    for (const b of pending) await db.plan.update(b.id, { deletedAt: now, updatedAt: now })
-    await db.plan.bulkAdd(blocks.map((b, i) => ({ ...b, id: crypto.randomUUID(), date, createdAt: now + i, updatedAt: now })))
-  })
-}
-
-export function addPlanBlock(date: string, b: PlanInput) {
-  const now = Date.now()
-  return db.plan.add({ ...b, id: crypto.randomUUID(), date, createdAt: now, updatedAt: now })
-}
-
-export const linkPlanFocus = (id: string, focusId: string) => db.plan.update(id, { focusId, updatedAt: Date.now() })
-
-export const skipPlanBlock = (id: string, skipReason: string) =>
-  db.plan.update(id, { skippedAt: Date.now(), skipReason, updatedAt: Date.now() })
-
-export const dropPlanBlock = (id: string) => db.plan.update(id, { deletedAt: Date.now(), updatedAt: Date.now() })
 
 // ---------- juego, pings, recaídas ----------
 
@@ -328,36 +363,26 @@ export function addSlip(date: string, minutes: number, what: string) {
   return db.slips.add({ id: crypto.randomUUID(), date, at: now, minutes, what, updatedAt: now })
 }
 
-export const finishFocus = (id: string, minutes: number, result: FocusResult) =>
-  db.focus.update(id, { endedAt: Date.now(), minutes, result, updatedAt: Date.now() })
+/** Cierra el bloque; si se cumplió y venía de una tarea, la tarea queda hecha. */
+export async function finishFocus(id: string, minutes: number, result: FocusResult) {
+  const now = Date.now()
+  await db.focus.update(id, { endedAt: now, minutes, result, updatedAt: now })
+  const f = await db.focus.get(id)
+  if (result === 'done' && f?.taskId) await db.tasks.update(f.taskId, { doneAt: now, updatedAt: now })
+}
 
 /** Alarga el bloque en curso (para "¿sigues?" tras el arranque de 2 minutos). */
 export const extendFocus = (id: string, plannedMin: number) => db.focus.update(id, { plannedMin, updatedAt: Date.now() })
 
-/** Descarta un bloque; si venía del plan del día, ese bloque vuelve a quedar pendiente. */
+/** Descarta un bloque empezado sin querer; la tarea de la que venía no cambia. */
 export async function cancelFocus(id: string) {
   const now = Date.now()
-  await db.transaction('rw', db.focus, db.plan, async () => {
+  await db.transaction('rw', db.focus, db.tasks, async () => {
     await db.focus.update(id, { deletedAt: now, updatedAt: now })
-    const linked = await db.plan.filter(b => b.focusId === id).toArray()
-    for (const b of linked) await db.plan.update(b.id, { focusId: undefined, updatedAt: now })
+    const linked = await db.tasks.filter(t => t.focusId === id).toArray()
+    for (const t of linked) await db.tasks.update(t.id, { focusId: undefined, updatedAt: now })
   })
 }
-
-export function addPrep(title: string) {
-  const now = Date.now()
-  return db.prep.add({ id: crypto.randomUUID(), title, createdAt: now, updatedAt: now })
-}
-
-export async function addPrepMany(titles: string[]) {
-  const now = Date.now()
-  await db.prep.bulkAdd(titles.map((title, i) => ({ id: crypto.randomUUID(), title, createdAt: now + i, updatedAt: now })))
-}
-
-export const togglePrep = (id: string, done: boolean) =>
-  db.prep.update(id, { doneAt: done ? Date.now() : undefined, updatedAt: Date.now() })
-
-export const dropPrep = (id: string) => db.prep.update(id, { deletedAt: Date.now(), updatedAt: Date.now() })
 
 export async function saveReview(weekStart: string, patch: Partial<Pick<Review, 'helped' | 'hindered'>>) {
   const prev = await db.reviews.get(weekStart)

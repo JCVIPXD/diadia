@@ -1,17 +1,17 @@
-import type { FocusSession, PlanBlock, PlaySession } from './db'
+import type { FocusSession, PlaySession, Task } from './db'
 import { addDays } from './habits'
 import { atTime, stableId, type Reminder } from './reminderPlan'
 
-// Lógica pura anti-distracción: saldo de juego, plan del día, pings y avisos. Sin base de datos.
+// Lógica pura anti-distracción: saldo de ocio, agenda del día, pings y avisos. Sin base de datos.
 
-/** Minutos de retraso tras los que el plan insiste con un segundo aviso. */
+/** Minutos de retraso tras los que la agenda insiste con un segundo aviso. */
 export const OVERDUE_MIN = 10
 
 const MIN = 60_000
 
 // ---------------------------------------------------------------- juego
 
-/** Minutos de juego ganados ese día: una parte de cada bloque de estudio terminado (salvo los "no cumplido"). */
+/** Minutos de ocio ganados ese día: una parte de cada bloque de foco terminado (salvo los "no cumplido"). */
 export function earnedPlayMin(focus: FocusSession[], date: string, ratio: number) {
   return focus
     .filter(f => f.date === date && f.endedAt && f.result !== 'no')
@@ -26,23 +26,27 @@ export const spentPlayMin = (play: PlaySession[], date: string, now: number) =>
 
 export const playEndsAt = (p: PlaySession) => p.startedAt + p.plannedMin * MIN
 
-// ---------------------------------------------------------------- plan
+// ---------------------------------------------------------------- tareas
 
-export type BlockStatus = 'done' | 'skipped' | 'pending'
+export type TaskStatus = 'done' | 'skipped' | 'pending'
 
-export const blockStatus = (b: PlanBlock): BlockStatus => (b.focusId ? 'done' : b.skippedAt ? 'skipped' : 'pending')
+export const taskStatus = (t: Task): TaskStatus => (t.doneAt ? 'done' : t.skippedAt ? 'skipped' : 'pending')
 
-/** El siguiente bloque pendiente del día, por hora. */
-export const nextPending = (plan: PlanBlock[], date: string) =>
-  plan.filter(b => b.date === date && blockStatus(b) === 'pending').sort((a, b) => a.time.localeCompare(b.time))[0]
+/** Orden de un día: primero las que tienen hora (por hora), luego las demás (por creación). */
+export const byAgenda = (a: Task, b: Task) =>
+  a.time && b.time ? a.time.localeCompare(b.time) || a.createdAt - b.createdAt : a.time ? -1 : b.time ? 1 : a.createdAt - b.createdAt
 
-/** Minutos de retraso de un bloque (negativo = aún no le toca). */
-export const minutesLate = (b: PlanBlock, now: Date, rolloverHour: number) =>
-  Math.floor((now.getTime() - atTime(b.date, b.time, rolloverHour).getTime()) / MIN)
+/** Lo siguiente que toca hoy: la primera pendiente con hora, o si no hay, la primera sin hora. */
+export const nextTask = (tasks: Task[], date: string) =>
+  tasks.filter(t => t.date === date && taskStatus(t) === 'pending').sort(byAgenda)[0]
+
+/** Minutos de retraso de una tarea con hora (negativo = aún no le toca). */
+export const minutesLate = (t: Task, now: Date, rolloverHour: number) =>
+  t.date && t.time ? Math.floor((now.getTime() - atTime(t.date, t.time, rolloverHour).getTime()) / MIN) : -Infinity
 
 export function daysLeftText(daysLeft: number | null, goalTitle: string) {
-  const g = goalTitle.toLowerCase()
-  if (daysLeft === null || daysLeft < 0) return ''
+  const g = goalTitle.trim().toLowerCase()
+  if (!g || daysLeft === null || daysLeft < 0) return ''
   if (daysLeft === 0) return `Hoy es tu ${g}.`
   if (daysLeft === 1) return `Mañana es tu ${g}.`
   return `Faltan ${daysLeft} días para tu ${g}.`
@@ -50,9 +54,9 @@ export function daysLeftText(daysLeft: number | null, goalTitle: string) {
 
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
-/** Texto del segundo aviso cuando un bloque no empezó a tiempo. */
-export function overdueText(b: PlanBlock, at: Date, daysLeft: number | null, goalTitle: string) {
-  return b.nudge || `${daysLeftText(daysLeft, goalTitle)} Son las ${hhmm(at)} y "${b.intention}" sigue sin empezar. Empieza solo 2 minutos.`.trim()
+/** Texto del segundo aviso cuando una tarea con hora no empezó a tiempo. */
+export function overdueText(t: Task, at: Date, daysLeft: number | null, goalTitle: string) {
+  return t.nudge || `Son las ${hhmm(at)} y "${t.title}" sigue sin empezar. Empieza solo 2 minutos. ${daysLeftText(daysLeft, goalTitle)}`.trim()
 }
 
 // ---------------------------------------------------------------- pings
@@ -85,13 +89,13 @@ export interface AntiInput extends PingOpts {
   focus?: FocusSession // bloque en curso
   play?: PlaySession // juego en curso
   breakUntil: number
-  plan: PlanBlock[]
+  tasks: Task[]
   lastPingAt?: number
 }
 
 const MAX_PINGS = 40
 
-export type AntiKind = 'focus' | 'break' | 'play' | 'plan' | 'ping'
+export type AntiKind = 'focus' | 'break' | 'play' | 'task' | 'ping'
 export type AntiReminder = Reminder & { kind: AntiKind }
 
 /** Todo lo que el modo anti-distracción quiere avisar a futuro. Se recalcula entero en cada cambio. */
@@ -110,26 +114,26 @@ export function planAntiNotifications(i: AntiInput): AntiReminder[] {
   const isBusy = (t: number) => busy.some(([a, b]) => t >= a && t <= b)
 
   if (i.focus) push('focus', `focus_${i.focus.id}_${i.focus.plannedMin}`, busy[0][1], 'Bloque terminado', i.focus.intention)
-  if (i.breakUntil > now) push('break', `break_${i.breakUntil}`, i.breakUntil, 'Fin del descanso', 'El siguiente bloque es el que más cuesta empezar. Empiézalo ya.')
+  if (i.breakUntil > now) push('break', `break_${i.breakUntil}`, i.breakUntil, 'Fin del descanso', 'Lo siguiente es lo que más cuesta empezar. Empiézalo ya.')
 
   if (i.play) {
     const end = playEndsAt(i.play)
-    push('play', `play5_${i.play.id}`, end - 5 * MIN, 'Te quedan 5 min de juego', 'Busca un buen punto para guardar y salir.')
-    push('play', `play0_${i.play.id}`, end, 'Se acabó tu tiempo de juego', 'Guarda y apaga. Lo prometido es deuda.')
+    push('play', `play5_${i.play.id}`, end - 5 * MIN, 'Te quedan 5 min de ocio', 'Busca un buen punto para guardar y salir.')
+    push('play', `play0_${i.play.id}`, end, 'Se acabó tu tiempo de ocio', 'Guarda y apaga. Lo prometido es deuda.')
     for (const over of [5, 10, 20, 30])
-      push('play', `play+${over}_${i.play.id}`, end + over * MIN, `Llevas ${over} min de más jugando`, `${daysLeftText(i.daysLeft, i.goalTitle)} Apaga ya y vuelve a diadia.`.trim())
+      push('play', `play+${over}_${i.play.id}`, end + over * MIN, `Llevas ${over} min de más`, `Apaga ya y vuelve a diadia. ${daysLeftText(i.daysLeft, i.goalTitle)}`.trim())
   }
 
   const days = [i.todayStr, addDays(i.todayStr, 1)]
   const planTimes: number[] = []
-  for (const b of i.plan) {
-    if (!days.includes(b.date) || blockStatus(b) !== 'pending') continue
-    const at = atTime(b.date, b.time, i.rolloverHour).getTime()
+  for (const t of i.tasks) {
+    if (!t.date || !t.time || !days.includes(t.date) || taskStatus(t) !== 'pending') continue
+    const at = atTime(t.date, t.time, i.rolloverHour).getTime()
     planTimes.push(at)
     if (isBusy(at)) continue
-    push('plan', `plan_${b.id}`, at, `Toca: ${b.intention}`, `${b.minutes} min. Abre diadia y empieza el bloque.`)
+    push('task', `plan_${t.id}`, at, `Toca: ${t.title}`, `${t.minutes ? `${t.minutes} min. ` : ''}Abre diadia y empieza.`)
     const late = at + OVERDUE_MIN * MIN
-    push('plan', `late_${b.id}`, late, 'Sigue sin empezar', overdueText(b, new Date(late), i.daysLeft, i.goalTitle))
+    push('task', `late_${t.id}`, late, 'Sigue sin empezar', overdueText(t, new Date(late), i.daysLeft, i.goalTitle))
   }
 
   if (i.enabled) {

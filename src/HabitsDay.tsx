@@ -2,14 +2,8 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import Check from './Check'
 import { setCompletion, type Period } from './db'
 import { buzz } from './haptics'
-import { addDays, habitStart, isScheduled, parseDate, streak, weekCount, weeklyTarget } from './habits'
-import { useHabitData, useToday, type HabitData } from './hooks'
-import Tasks from './Tasks'
-
-const dateFormat = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' })
-
-/** Hasta cuántos días atrás se puede corregir. */
-const MAX_BACK = 30
+import { habitStart, isScheduled, streak, weekCount, weeklyTarget } from './habits'
+import { useHabitData, type HabitData } from './hooks'
 
 function Ring({ done, total }: { done: number; total: number }) {
   const r = 28
@@ -151,18 +145,12 @@ const GROUPS: [Period | undefined, string][] = [
   [undefined, 'Durante el día'],
 ]
 
-function dayLabel(offset: number) {
-  return offset === 0 ? 'Hoy' : offset === -1 ? 'Ayer' : `Hace ${-offset} días`
-}
-
-export default function Today({ onAdd }: { onAdd: () => void }) {
+/** Los hábitos de un día, agrupados por franja, con su mensaje. */
+export function HabitsDay({ day, todayStr, onAdd }: { day: string; todayStr: string; onAdd: () => void }) {
   const data = useHabitData()
-  const todayStr = useToday()
-  const [offset, setOffset] = useState(0) // 0 = hoy, -1 = ayer…
   if (!data) return null
 
-  const day = addDays(todayStr, offset)
-  const isToday = offset === 0
+  const isToday = day === todayStr
   const active = data.filter(d => !d.habit.archivedAt)
   const visible = active.filter(d => habitStart(d.habit) <= day && (isScheduled(d.habit, day) || d.done.has(day)))
   const doneCount = visible.filter(d => d.done.has(day)).length
@@ -171,58 +159,35 @@ export default function Today({ onAdd }: { onAdd: () => void }) {
   const msg = message(doneCount, visible.length, isToday)
   let order = 0 // posición en pantalla, para escalonar la entrada de las filas
 
+  if (active.length === 0) {
+    return (
+      <div className="card empty-habits">
+        <p className="sub">Las rutinas que repites (tomar agua, leer, ejercicio) van como hábitos, con su racha.</p>
+        <button className="link inline" onClick={onAdd}>Crear mi primer hábito</button>
+      </div>
+    )
+  }
+
   return (
     <>
-      <header className="head">
-        <div>
-          <div className="daynav">
-            <button aria-label="Día anterior" disabled={offset <= -MAX_BACK} onClick={() => setOffset(o => o - 1)}>‹</button>
-            <h1>{dayLabel(offset)}</h1>
-            <button aria-label="Día siguiente" disabled={isToday} onClick={() => setOffset(o => o + 1)}>›</button>
-          </div>
-          <p className="date">{dateFormat.format(parseDate(day))}</p>
-        </div>
-        {active.length > 0 && <Ring done={doneCount} total={visible.length} />}
-      </header>
-
-      {!isToday && (
-        <p className="banner">
-          Estás corrigiendo un día anterior; lo que marques cuenta para tu racha.{' '}
-          <button className="link inline" onClick={() => setOffset(0)}>Volver a hoy</button>
-        </p>
-      )}
-
-      {active.length === 0 ? (
-        <div className="empty">
-          <h2>Empecemos con uno</h2>
-          <p>Elige un solo hábito pequeño. Es mejor uno constante que cinco a medias.</p>
-          <button className="btn" onClick={onAdd}>
-            Crear mi primer hábito
-          </button>
-        </div>
-      ) : (
-        <>
-          {GROUPS.map(([period, label]) => {
-            const items = visible.filter(d => d.habit.period === period)
-            if (items.length === 0) return null
-            return (
-              <section key={label}>
-                {showGroups && <h2 className="group">{label}</h2>}
-                <ul className="list">
-                  {items.map(d => (
-                    <HabitRow key={d.habit.id} data={d} day={day} todayStr={todayStr} index={order++} />
-                  ))}
-                </ul>
-              </section>
-            )
-          })}
-          <p className="note" key={msg}>
-            {msg}
-          </p>
-        </>
-      )}
-
-      {isToday && <Tasks day={todayStr} />}
+      <div className="habits-head">
+        <Ring done={doneCount} total={visible.length} />
+        <p className="sub" key={msg}>{msg}</p>
+      </div>
+      {GROUPS.map(([period, label]) => {
+        const items = visible.filter(d => d.habit.period === period)
+        if (items.length === 0) return null
+        return (
+          <section key={label}>
+            {showGroups && <h3 className="subgroup">{label}</h3>}
+            <ul className="list">
+              {items.map(d => (
+                <HabitRow key={d.habit.id} data={d} day={day} todayStr={todayStr} index={order++} />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
     </>
   )
 }

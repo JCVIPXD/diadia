@@ -1,7 +1,7 @@
 import type { FocusSession } from './db'
 import { addDays, parseDate } from './habits'
 
-// Lógica pura del modo Foco: cuenta regresiva, minutos por día, racha. Sin base de datos.
+// Lógica pura del foco: cuenta regresiva, minutos por día, racha. Sin base de datos.
 
 /** Días que faltan desde `todayStr` hasta `target` (0 = es hoy, negativo = ya pasó). */
 export function daysUntil(todayStr: string, target: string) {
@@ -19,7 +19,7 @@ export function sessionMinutes(s: FocusSession, now: number) {
   return Math.min(s.plannedMin, Math.floor((now - s.startedAt) / 60_000))
 }
 
-/** Minutos de estudio por día lógico. */
+/** Minutos de foco por día lógico. */
 export function minutesByDay(sessions: FocusSession[], now: number) {
   const out = new Map<string, number>()
   for (const s of sessions) out.set(s.date, (out.get(s.date) ?? 0) + sessionMinutes(s, now))
@@ -27,7 +27,7 @@ export function minutesByDay(sessions: FocusSession[], now: number) {
 }
 
 /**
- * Días seguidos con al menos `min` minutos de estudio, terminando hoy.
+ * Días seguidos con al menos `min` minutos de foco, terminando hoy.
  * Hoy todavía no cuenta como fallo: si hoy aún no llegas, la racha es la que traías hasta ayer.
  */
 export function studyStreak(byDay: Map<string, number>, todayStr: string, min = 25) {
@@ -46,16 +46,3 @@ export const formatClock = (ms: number) => {
 }
 
 export const formatMinutes = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`)
-
-/** Temas típicos para preparar una sustentación de tesis. */
-export const THESIS_PREP = [
-  'Explicar el problema y los objetivos en 1 minuto, sin leer',
-  'Dominar la metodología: por qué este diseño, muestra e instrumentos',
-  'Resultados: cifras y hallazgos clave de memoria',
-  'Conclusiones y recomendaciones',
-  'Limitaciones del estudio y cómo defenderlas',
-  'Revisar y pulir las diapositivas',
-  'Ensayo completo en voz alta con cronómetro',
-  'Lista de preguntas probables del jurado con respuestas',
-  'Segundo ensayo completo (idealmente con alguien escuchando)',
-]
